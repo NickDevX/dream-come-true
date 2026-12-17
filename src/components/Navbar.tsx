@@ -45,7 +45,7 @@ export default function Navbar() {
       aria-label="Головна навігація"
       className="bg-white text-pine"
     >
-      <div className="navbar mx-auto flex max-w-[1440px] flex-wrap items-center justify-between px-4 py-3 font-semibold text-base sm:px-8 sm:py-4 xl:gap-20 xl:px-20 min-[1025px]:flex-nowrap min-[1025px]:gap-8">
+      <div className="navbar mx-auto flex max-w-[1440px] flex-wrap items-center justify-between px-4 py-3 font-semibold text-base sm:px-8 sm:py-4 xl:gap-20 xl:px-16 min-[1025px]:flex-nowrap min-[1025px]:gap-8">
         <Link href="/" onClick={() => setOpen(false)} className="shrink-0">
           <Image
             src="/logo.svg"

@@ -1,4 +1,6 @@
-import { useRef } from "react";
+"use client";
+
+import { useId, useRef } from "react";
 import { Button } from "@/components/ui/button";
 
 const documents = {
@@ -19,6 +21,7 @@ export function DocumentLink({
   name: keyof typeof documents;
   children: string;
 }) {
+  const titleId = useId();
   const dialog = useRef<HTMLDialogElement>(null);
   return (
     <>
@@ -32,10 +35,10 @@ export function DocumentLink({
       </Button>
       <dialog
         ref={dialog}
-        aria-labelledby={name}
+        aria-labelledby={titleId}
         className="m-auto w-[min(90%,32rem)] rounded-3xl bg-white p-8 text-pine backdrop:bg-pine/50"
       >
-        <h2 id={name} className="text-h3">
+        <h2 id={titleId} className="text-h3">
           {documents[name].title}
         </h2>
         <p className="my-6 font-normal">{documents[name].text}</p>

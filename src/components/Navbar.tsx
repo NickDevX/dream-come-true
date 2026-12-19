@@ -4,15 +4,14 @@ import { Heart, Menu, X } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
+import { logout } from "@/lib/apiClient";
+import { navigationLinks, routes } from "@/lib/routes";
+import { useSession } from "@/lib/useAuthStore";
 import { Button } from "./ui/button";
 
-const links = [
-  { href: "/#dreams", label: "Мрії" },
-  { href: "/#how-it-works", label: "Як це працює" },
-  { href: "/#faq", label: "Часті запитання" },
-];
-
 export default function Navbar() {
+  const session = useSession();
+  const [logoutError, setLogoutError] = useState(false);
   const [open, setOpen] = useState(false);
   const toggle = useRef<HTMLButtonElement>(null);
   const nav = useRef<HTMLElement>(null);
@@ -45,8 +44,12 @@ export default function Navbar() {
       aria-label="Головна навігація"
       className="bg-white text-pine"
     >
-      <div className="navbar mx-auto flex max-w-[1440px] flex-wrap items-center justify-between px-4 py-3 font-semibold text-base sm:px-8 sm:py-4 xl:gap-20 xl:px-16 min-[1025px]:flex-nowrap min-[1025px]:gap-8">
-        <Link href="/" onClick={() => setOpen(false)} className="shrink-0">
+      <div className="navbar mx-auto flex max-w-[1440px] flex-wrap items-center justify-between px-4 py-3 font-semibold text-base sm:px-8 sm:py-4 xl:gap-20 xl:px-20 min-[1025px]:flex-nowrap min-[1025px]:gap-8">
+        <Link
+          href={routes.home}
+          onClick={() => setOpen(false)}
+          className="shrink-0"
+        >
           <Image
             src="/logo.svg"
             alt="Dream Come True"
@@ -82,7 +85,7 @@ export default function Navbar() {
           <div className="min-h-0 overflow-hidden min-[1025px]:overflow-visible">
             <div className="mt-3 flex flex-col border-pine/10 border-t pt-3 min-[1025px]:mt-0 min-[1025px]:flex-row min-[1025px]:items-center min-[1025px]:justify-between min-[1025px]:border-0 min-[1025px]:pt-0">
               <div className="flex flex-col xl:gap-[5vw] min-[1025px]:flex-row min-[1025px]:gap-6">
-                {links.map(({ href, label }) => (
+                {navigationLinks.map(({ href, label }) => (
                   <Link
                     key={href}
                     href={href}
@@ -94,7 +97,7 @@ export default function Navbar() {
                 ))}
               </div>
               <Link
-                href="/saved"
+                href={routes.saved}
                 onClick={() => setOpen(false)}
                 className="flex items-center gap-2 py-3 font-bold transition-colors hover:text-berry xl:ml-10"
               >
@@ -102,10 +105,35 @@ export default function Navbar() {
                 Збережені
               </Link>
               <div className="mt-3 flex flex-col gap-3 sm:flex-row xl:gap-5 min-[1025px]:mt-0">
-                <Button variant="outline">Увійти</Button>
+                {session ? (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={async () => {
+                      setOpen(false);
+                      setLogoutError(false);
+                      try {
+                        await logout();
+                      } catch {
+                        setLogoutError(true);
+                      }
+                    }}
+                  >
+                    Вийти
+                  </Button>
+                ) : (
+                  <Button
+                    nativeButton={false}
+                    render={<Link href={routes.signin} />}
+                    onClick={() => setOpen(false)}
+                    variant="outline"
+                  >
+                    Увійти
+                  </Button>
+                )}
                 <Button
                   nativeButton={false}
-                  render={<Link href="/signup" />}
+                  render={<Link href={routes.submitDream} />}
                   onClick={() => setOpen(false)}
                 >
                   Подати мрію
@@ -115,6 +143,11 @@ export default function Navbar() {
           </div>
         </div>
       </div>
+      {logoutError && !session && (
+        <p role="alert" className="px-4 pb-3 text-center text-berry">
+          Ви вийшли на цьому пристрої. Сервер не підтвердив відкликання токена.
+        </p>
+      )}
     </nav>
   );
 }

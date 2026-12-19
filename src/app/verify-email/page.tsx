@@ -6,22 +6,18 @@ import { useSearchParams } from "next/navigation";
 import { Suspense } from "react";
 import { Button } from "@/components/ui/button";
 
-function Verification() {
-  const token = useSearchParams().get("token");
+import { ApiError, apiClient } from "@/lib/apiClient";
+import { apiRoutes, routes } from "@/lib/routes";
+
+function Verification({ token }: { token: string | null }) {
   const verify = useMutation({
-    mutationFn: async () => {
-      const base = process.env.NEXT_PUBLIC_API_URL?.replace(/\/$/, "");
-      if (!base || !token) throw new Error();
-      const response = await fetch(`${base}/auth/verify-email/`, {
+    mutationFn: () =>
+      apiClient(apiRoutes.verifyEmail, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ token }),
-      });
-      if (response.status === 400)
-        throw new Error("Посилання недійсне, прострочене або вже використане.");
-      if (!response.ok) throw new Error();
-    },
+      }),
   });
+
   return (
     <main className="mx-auto my-12 grid w-full max-w-xl gap-6 rounded-[32px] bg-white p-8">
       <h1 className="text-h2">
@@ -39,22 +35,32 @@ function Verification() {
           </Button>
           {verify.isError && (
             <p role="alert" className="text-berry">
-              {verify.error.message ||
-                "Не вдалося підтвердити пошту. Спробуйте пізніше."}
+              {verify.error instanceof ApiError && verify.error.status === 400
+                ? "Посилання недійсне, прострочене або вже використане."
+                : "Не вдалося підтвердити пошту. Спробуйте пізніше."}
             </p>
           )}
         </>
       )}
-      <Link href="/" className="underline underline-offset-4">
-        На головну
+      <Link
+        href={verify.isSuccess ? routes.signin : routes.home}
+        className="underline underline-offset-4"
+      >
+        {verify.isSuccess ? "Увійти" : "На головну"}
       </Link>
     </main>
   );
 }
+
+function VerificationFromLink() {
+  const token = useSearchParams().get("token");
+  return <Verification key={token} token={token} />;
+}
+
 export default function VerifyEmailPage() {
   return (
     <Suspense fallback={<p>Завантаження…</p>}>
-      <Verification />
+      <VerificationFromLink />
     </Suspense>
   );
 }

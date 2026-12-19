@@ -2,20 +2,15 @@
 
 import { GoogleLogin, GoogleOAuthProvider } from "@react-oauth/google";
 import { useMutation, useQuery } from "@tanstack/react-query";
+import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { z } from "zod";
 import { Button } from "@/components/ui/button";
-import { saveSession } from "@/lib/session";
+import { apiClient } from "@/lib/apiClient";
+import { apiRoutes, routes } from "@/lib/routes";
+import { saveSession } from "@/lib/useAuthStore";
+import { challengeSchema, tokensSchema } from "@/schemas/auth-schema";
 
 const clientId = process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID;
-const challengeSchema = z.object({
-  nonce: z.string().min(1),
-  csrfToken: z.string().min(1),
-});
-const tokensSchema = z.object({
-  access: z.string().min(1),
-  refresh: z.string().min(1),
-});
 
 function useButtonWidth() {
   const container = useRef<HTMLDivElement>(null);
@@ -43,25 +38,18 @@ function useButtonWidth() {
   };
 }
 
-export function GoogleSignIn({
-  apiUrl,
-  onSignedIn,
-}: {
-  apiUrl: string | undefined;
-  onSignedIn: () => void;
-}) {
+export function GoogleSignIn() {
+  const router = useRouter();
   const { container, buttonWidth, zoom } = useButtonWidth();
   const [failed, setFailed] = useState(false);
 
   const challenge = useQuery({
-    queryKey: ["google-challenge", apiUrl],
-    enabled: Boolean(apiUrl && clientId) && !failed,
+    queryKey: ["google-challenge"],
+    enabled: Boolean(clientId) && !failed,
     queryFn: async () => {
-      const response = await fetch(`${apiUrl}/auth/google/challenge/`, {
-        credentials: "include",
-      });
-      if (!response.ok) throw new Error();
-      return challengeSchema.parse(await response.json());
+      const response = await apiClient(apiRoutes.googleChallenge);
+
+      return challengeSchema.parse(response);
     },
     retry: false,
     gcTime: 0,
@@ -72,26 +60,23 @@ export function GoogleSignIn({
   const auth = useMutation({
     gcTime: 0,
     mutationFn: async (credential: string) => {
-      if (!challenge.data || !apiUrl) throw new Error();
-      const response = await fetch(`${apiUrl}/auth/google/`, {
+      if (!challenge.data) throw new Error();
+      const response = await apiClient(apiRoutes.google, {
         method: "POST",
-        credentials: "include",
         headers: {
-          "Content-Type": "application/json",
           "X-CSRFToken": challenge.data.csrfToken,
         },
         body: JSON.stringify({ credential }),
       });
-      if (!response.ok) throw new Error();
-      return tokensSchema.parse(await response.json());
+      return tokensSchema.parse(response);
     },
     onSuccess: (tokens) => {
       saveSession(tokens);
-      onSignedIn();
+      router.replace(routes.home);
     },
   });
 
-  if (!clientId || !apiUrl) return null;
+  if (!clientId) return null;
 
   function retry() {
     setFailed(false);

@@ -106,21 +106,32 @@ export default function Navbar() {
               </Link>
               <div className="mt-3 flex flex-col gap-3 sm:flex-row xl:gap-5 min-[1025px]:mt-0">
                 {session ? (
-                  <Button
-                    type="button"
-                    variant="outline"
-                    onClick={async () => {
-                      setOpen(false);
-                      setLogoutError(false);
-                      try {
-                        await logout();
-                      } catch {
-                        setLogoutError(true);
-                      }
-                    }}
-                  >
-                    Вийти
-                  </Button>
+                  <>
+                    {" "}
+                    <Link
+                      href={routes.profile}
+                      aria-label="Мій профіль"
+                      onClick={() => setOpen(false)}
+                      className="self-center text-label hover:underline"
+                    >
+                      Профіль
+                    </Link>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      onClick={async () => {
+                        setOpen(false);
+                        setLogoutError(false);
+                        try {
+                          await logout();
+                        } catch {
+                          setLogoutError(true);
+                        }
+                      }}
+                    >
+                      Вийти
+                    </Button>
+                  </>
                 ) : (
                   <Button
                     nativeButton={false}

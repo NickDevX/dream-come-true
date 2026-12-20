@@ -5,20 +5,18 @@ import { ArrowRight, Check, MailCheck } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { useForm } from "react-hook-form";
+import { GoogleSignIn } from "@/components/auth/google-sign-in";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { PasswordInput } from "@/components/ui/password-input";
+import { ApiError, apiClient } from "@/lib/apiClient";
+import { apiRoutes, routes } from "@/lib/routes";
 import { DocumentLink } from "./document-link";
-import { GoogleSignIn } from "./google-sign-in";
 import { fields } from "./signup-fields";
 import { type SignupData, signupSchema } from "./signup-schema";
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL?.replace(/\/$/, "");
-
 export default function SignupForm() {
-  const [signedIn, setSignedIn] = useState(false);
   const [registeredEmail, setRegisteredEmail] = useState("");
-  const [notice, setNotice] = useState("");
   const {
     register,
     handleSubmit,
@@ -28,10 +26,9 @@ export default function SignupForm() {
   } = useForm<SignupData>({ resolver: zodResolver(signupSchema) });
 
   const signup = useMutation({
+    gcTime: 0,
     mutationFn: async (newUser: SignupData) => {
-      if (!API_URL) throw new Error("Не налаштовано NEXT_PUBLIC_API_URL.");
-
-      const response = await fetch(`${API_URL}/auth/register/`, {
+      await apiClient(apiRoutes.register, {
         method: "POST",
         body: JSON.stringify({
           fullName: newUser.name,
@@ -39,40 +36,39 @@ export default function SignupForm() {
           password: newUser.password,
           confirmPassword: newUser.confirmation,
         }),
-        headers: {
-          "Content-Type": "application/json",
-        },
       });
-
-      if (!response.ok) {
-        throw new Error("Помилка реєстрації. Спробуйте пізніше.");
-      }
     },
     onSuccess: (_, data) => {
       setRegisteredEmail(data.email);
       reset();
     },
     onError: (error) => {
-      setError("root", { message: error.message });
+      if (error instanceof ApiError && error.status === 400) {
+        const { email, fullName, password, confirmPassword } = error.data;
+        if (email)
+          setError("email", {
+            message: [email]
+              .flat()
+              .includes("This email is already registered.")
+              ? "Цю пошту вже зареєстровано. Спробуйте увійти."
+              : "Перевірте електронну адресу.",
+          });
+        if (fullName) setError("name", { message: "Перевірте ім’я." });
+        if (password)
+          setError("password", {
+            message:
+              "Оберіть складніший пароль, який не містить ваших особистих даних.",
+          });
+        if (confirmPassword)
+          setError("confirmation", { message: "Паролі не збігаються." });
+        if (email || fullName || password || confirmPassword) return;
+      }
+      setError("root", {
+        message: "Не вдалося створити акаунт. Спробуйте пізніше.",
+      });
     },
   });
 
-  function submit(data: SignupData) {
-    setNotice("");
-    signup.mutate(data);
-  }
-
-  if (signedIn)
-    return (
-      <div className="grid gap-5">
-        <h1 id="signup-title" className="text-h2">
-          Ви увійшли через Google
-        </h1>
-        <Link href="/" className="underline underline-offset-4">
-          На головну
-        </Link>
-      </div>
-    );
   if (registeredEmail)
     return <RegisteredEmailComponent registeredEmail={registeredEmail} />;
 
@@ -90,10 +86,10 @@ export default function SignupForm() {
       <form
         noValidate
         method="post"
-        onSubmit={handleSubmit(submit)}
+        onSubmit={handleSubmit((data) => signup.mutate(data))}
         className="mt-[34px] font-bold text-base leading-[22px]"
       >
-        <GoogleSignIn apiUrl={API_URL} onSignedIn={() => setSignedIn(true)} />
+        <GoogleSignIn />
 
         <div className="grid gap-[18px]">
           {fields.map(({ id, type, label, placeholder, autoComplete }) => {
@@ -170,7 +166,11 @@ export default function SignupForm() {
           </p>
         )}
 
-        {errors.root && <p className="text-berry">{errors.root.message}</p>}
+        {errors.root && (
+          <p role="alert" className="text-berry">
+            {errors.root.message}
+          </p>
+        )}
 
         <Button
           className="mt-6 w-full"
@@ -180,17 +180,13 @@ export default function SignupForm() {
           {signup.isPending ? "Реєстрація..." : "Створити акаунт"}
         </Button>
 
-        <output className="not-empty:mt-4 block font-medium text-sm">
-          {notice}
-        </output>
-
         <p className="mt-[26px]">
           Вже маєте акаунт?{" "}
           <Button
-            type="button"
+            nativeButton={false}
             variant="link"
             className="gap-1 align-baseline hover:text-berry"
-            onClick={() => setNotice("Вхід до акаунту ще не підключено.")}
+            render={<Link href={routes.signin} />}
           >
             Увійти <ArrowRight size={16} aria-hidden="true" />
           </Button>
@@ -217,8 +213,8 @@ function RegisteredEmailComponent({
         посиланням.
       </p>
       <p className="text-label">Не бачите листа? Перевірте папку «Спам».</p>
-      <Link className="underline underline-offset-4" href="/">
-        На головну
+      <Link className="underline underline-offset-4" href={routes.signin}>
+        Увійти після підтвердження
       </Link>
     </div>
   );

@@ -206,3 +206,20 @@
   font-weight: 700;
   line-height: 1.2;
 }
+
+@media (prefers-reduced-motion: no-preference) {
+  #faq details::details-content {
+    display: grid;
+    grid-template-rows: 0fr;
+    opacity: 0;
+    transition:
+      grid-template-rows 250ms ease,
+      opacity 250ms ease,
+      content-visibility 250ms allow-discrete;
+  }
+
+  #faq details[open]::details-content {
+    grid-template-rows: 1fr;
+    opacity: 1;
+  }
+}

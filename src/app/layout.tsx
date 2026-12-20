@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Caveat, Lora, Manrope } from "next/font/google";
 import "./globals.css";
+import Footer from "@/components/Footer";
 import Navbar from "@/components/Navbar";
 import { QueryProvider } from "./query-provider";
 
@@ -31,10 +32,11 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       lang="uk"
       className={`h-full antialiased ${manrope.variable} ${lora.variable} ${caveat.variable} bg-ivory`}
     >
-      <body className="mx-auto flex min-h-full max-w-[1440px] flex-start flex-col flex-col">
+      <body className="mx-auto flex min-h-full max-w-[1440px] flex-col">
         <QueryProvider>
           <Navbar />
           {children}
+          <Footer />
         </QueryProvider>
       </body>
     </html>

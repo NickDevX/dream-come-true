@@ -32,7 +32,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       lang="uk"
       className={`h-full scroll-smooth antialiased motion-reduce:scroll-auto ${manrope.variable} ${lora.variable} ${caveat.variable} bg-ivory`}
     >
-      <body className="mx-auto flex min-h-full flex-col">
+      <body className="flex min-h-full flex-col">
         <QueryProvider>
           <Navbar />
           {children}

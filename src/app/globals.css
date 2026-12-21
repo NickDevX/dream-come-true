@@ -165,6 +165,10 @@
   line-height: 1.4;
 }
 
+@utility page-container {
+  @apply mx-auto w-full max-w-[1440px] px-4 sm:px-8 xl:px-20;
+}
+
 @utility text-body {
   @apply font-sans;
   font-size: 1.125rem;

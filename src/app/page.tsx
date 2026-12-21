@@ -5,7 +5,7 @@ import WaitingDreams from "@/components/home/waiting-dreams";
 
 export default function Home() {
   return (
-    <main className="text-pine [&_section]:px-4 sm:[&_section]:px-8 xl:[&_section]:px-20">
+    <main className="text-pine">
       <Hero />
       <HowItWorks />
       <WaitingDreams />

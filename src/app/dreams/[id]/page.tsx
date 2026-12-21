@@ -18,7 +18,7 @@ export default async function DreamPage({
   const dream = dreams.find((d) => d.id === id);
   if (!dream) notFound();
   return (
-    <main className="w-full px-4 py-10 sm:px-8 xl:px-20">
+    <main className="page-container py-10">
       <Link href={routes.catalog} className="font-bold hover:underline">
         ← Усі мрії
       </Link>

@@ -5,7 +5,7 @@ import { Photo } from "./photo";
 
 export default function Hero() {
   return (
-    <section className="grid gap-8 py-12 lg:min-h-[580px] lg:grid-cols-[1fr_49.375%] lg:gap-0">
+    <section className="grid gap-8 py-12 py-[80px] lg:min-h-[580px] lg:grid-cols-[1fr_49.375%] lg:gap-0">
       <div className="pt-3">
         <p className="text-berry text-script">Від людини до людини</p>
         <h1 className="mt-7 font-display font-medium text-[clamp(2.6rem,5.3vw,4.75rem)] leading-[1.21] tracking-[-0.04em]">
@@ -13,7 +13,7 @@ export default function Hero() {
           <br />
           <span className="text-berry">свою людину</span>
         </h1>
-        <p className="mt-10 max-w-[460px] leading-[1.4]">
+        <p className="leazzding-[1.4] mt-10 max-w-[460px]">
           Оберіть історію, яка вам близька. Щоб допомогти, достатньо електронної
           пошти.
         </p>

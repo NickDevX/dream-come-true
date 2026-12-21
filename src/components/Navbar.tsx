@@ -1,17 +1,15 @@
 "use client";
 
-import { Heart, Menu, X } from "lucide-react";
+import { Heart, Menu, UserRound, X } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { logout } from "@/lib/apiClient";
 import { navigationLinks, routes } from "@/lib/routes";
 import { useSession } from "@/lib/useAuthStore";
 import { Button } from "./ui/button";
 
 export default function Navbar() {
   const session = useSession();
-  const [logoutError, setLogoutError] = useState(false);
   const [open, setOpen] = useState(false);
   const toggle = useRef<HTMLButtonElement>(null);
   const nav = useRef<HTMLElement>(null);
@@ -44,7 +42,7 @@ export default function Navbar() {
       aria-label="Головна навігація"
       className="bg-white text-pine"
     >
-      <div className="navbar mx-auto flex max-w-[1440px] flex-wrap items-center justify-between px-4 py-3 font-semibold text-base sm:px-8 sm:py-4 xl:gap-20 xl:px-20 min-[1025px]:flex-nowrap min-[1025px]:gap-8">
+      <div className="navbar mx-auto flex flex-wrap items-center justify-between px-4 py-3 font-semibold text-base sm:px-8 sm:py-4 xl:gap-20 xl:px-20 min-[1025px]:flex-nowrap min-[1025px]:gap-8">
         <Link
           href={routes.home}
           onClick={() => setOpen(false)}
@@ -105,41 +103,24 @@ export default function Navbar() {
                 Збережені
               </Link>
               <div className="mt-3 flex flex-col gap-3 sm:flex-row xl:gap-5 min-[1025px]:mt-0">
-                {session ? (
-                  <>
-                    {" "}
-                    <Link
-                      href={routes.profile}
-                      aria-label="Мій профіль"
-                      onClick={() => setOpen(false)}
-                      className="self-center text-label hover:underline"
-                    >
-                      Профіль
-                    </Link>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      onClick={async () => {
-                        setOpen(false);
-                        setLogoutError(false);
-                        try {
-                          await logout();
-                        } catch {
-                          setLogoutError(true);
-                        }
-                      }}
-                    >
-                      Вийти
-                    </Button>
-                  </>
+                {session === undefined ? (
+                  <output
+                    aria-label="Перевіряємо вхід"
+                    className="flex h-[54px] min-w-[158px] items-center justify-center rounded-full border border-pine bg-white"
+                  >
+                    <UserRound size={20} aria-hidden="true" />
+                  </output>
                 ) : (
                   <Button
                     nativeButton={false}
-                    render={<Link href={routes.signin} />}
+                    render={
+                      <Link href={session ? routes.profile : routes.signin} />
+                    }
                     onClick={() => setOpen(false)}
                     variant="outline"
+                    className="px-6"
                   >
-                    Увійти
+                    {session ? "Профіль" : "Увійти"}
                   </Button>
                 )}
                 <Button
@@ -154,11 +135,6 @@ export default function Navbar() {
           </div>
         </div>
       </div>
-      {logoutError && !session && (
-        <p role="alert" className="px-4 pb-3 text-center text-berry">
-          Ви вийшли на цьому пристрої. Сервер не підтвердив відкликання токена.
-        </p>
-      )}
     </nav>
   );
 }

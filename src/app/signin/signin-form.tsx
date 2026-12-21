@@ -11,12 +11,13 @@ import { Input } from "@/components/ui/input";
 import { PasswordInput } from "@/components/ui/password-input";
 import { ApiError, apiClient } from "@/lib/apiClient";
 import { apiRoutes, routes } from "@/lib/routes";
-import { saveSession } from "@/lib/useAuthStore";
+import { saveSession, useSession } from "@/lib/useAuthStore";
 import { tokensSchema } from "@/schemas/auth-schema";
 import { fields } from "./signin-fields";
 import { type SigninData, signinSchema } from "./signin-schema";
 
 export default function SigninForm() {
+  const session = useSession();
   const router = useRouter();
   const {
     register,
@@ -102,6 +103,12 @@ export default function SigninForm() {
           })}
         </div>
 
+        <Link
+          href={routes.forgotPassword}
+          className="mt-4 block text-right underline"
+        >
+          Забули пароль?
+        </Link>
         {errors.root && (
           <p role="alert" className="text-berry">
             {errors.root.message}
@@ -111,7 +118,7 @@ export default function SigninForm() {
         <Button
           className="mt-6 w-full"
           type="submit"
-          disabled={signin.isPending}
+          disabled={session === undefined || signin.isPending}
         >
           {signin.isPending ? "Входимо…" : "Увійти"}
         </Button>

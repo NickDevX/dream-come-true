@@ -1,9 +1,21 @@
-import { type Tokens, tokensSchema } from "@/schemas/auth-schema";
+import { csrfSchema, tokensSchema } from "@/schemas/auth-schema";
 import { apiRoutes } from "./routes";
-import { getSession, saveSession } from "./useAuthStore";
+import { getSession, saveSession, useAuthStore } from "./useAuthStore";
 
-export const BASE_URL = process.env.NEXT_PUBLIC_API_URL?.replace(/\/+$/, "");
+const apiUrl = process.env.NEXT_PUBLIC_API_URL?.replace(/\/+$/, "");
+
+export const BASE_URL =
+  process.env.NODE_ENV === "development" &&
+  typeof window !== "undefined" &&
+  window.location.hostname === "localhost"
+    ? apiUrl?.replace(/^http:\/\/127\.0\.0\.1(?=[:/]|$)/, "http://localhost")
+    : apiUrl;
+
 const publicRoutes = new Set<string>([
+  apiRoutes.csrf,
+  apiRoutes.profileChoices,
+  apiRoutes.resetPassword,
+  apiRoutes.confirmPassword,
   apiRoutes.login,
   apiRoutes.register,
   apiRoutes.googleChallenge,
@@ -12,8 +24,14 @@ const publicRoutes = new Set<string>([
   apiRoutes.refresh,
   apiRoutes.logout,
 ]);
-const refreshSchema = tokensSchema.pick({ access: true });
-const pending = new WeakMap<Tokens, Promise<void>>();
+
+const csrfRoutes = new Set<string>([
+  apiRoutes.login,
+  apiRoutes.refresh,
+  apiRoutes.logout,
+]);
+
+const pending = new Map<number, Promise<void>>();
 
 export class ApiError extends Error {
   constructor(
@@ -40,6 +58,12 @@ export async function apiClient<T>(
     headers.set("Content-Type", "application/json");
   }
 
+  async function setCsrfHeader() {
+    const data = await apiClient(apiRoutes.csrf, { cache: "no-store" });
+    headers.set("X-CSRFToken", csrfSchema.parse(data).csrfToken);
+  }
+  if (csrfRoutes.has(endpoint)) await setCsrfHeader();
+
   function send(access?: string) {
     if (access) headers.set("Authorization", `Bearer ${access}`);
     return fetch(`${BASE_URL}${endpoint}`, {
@@ -49,14 +73,26 @@ export async function apiClient<T>(
     });
   }
 
-  const session = publicRoutes.has(endpoint) ? null : getSession();
-
+  const isPublic = publicRoutes.has(endpoint);
+  if (!isPublic && getSession() === undefined) await refreshSession();
+  const { generation, session: active } = useAuthStore.getState();
+  const session = isPublic ? null : active;
   let response = await send(session?.access);
 
+  if (
+    response.status === 403 &&
+    headers.has("X-CSRFToken") &&
+    response.headers.get("content-type")?.includes("text/html") &&
+    (await response.clone().text()).includes("CSRF verification failed")
+  ) {
+    await setCsrfHeader();
+    response = await send(session?.access);
+  }
+
   if (session && response.status === 401) {
-    if (getSession() === session) await refreshSession(session);
+    if (getSession() === session) await refreshSession();
     const current = getSession();
-    if (current?.refresh === session.refresh)
+    if (current && useAuthStore.getState().generation === generation)
       response = await send(current.access);
   }
 
@@ -71,48 +107,43 @@ export async function apiClient<T>(
   return response.json();
 }
 
-async function renew(session: Tokens) {
+async function renew(generation: number) {
   try {
-    const data = await apiClient(apiRoutes.refresh, {
-      method: "POST",
-      body: JSON.stringify({ refresh: session.refresh }),
-    });
+    const data = await apiClient(apiRoutes.refresh, { method: "POST" });
+    const session = tokensSchema.parse(data);
 
-    const { access } = refreshSchema.parse(data);
-
-    if (getSession() === session) saveSession({ ...session, access });
+    if (useAuthStore.getState().generation === generation)
+      useAuthStore.setState({ session });
   } catch (error) {
     if (
-      getSession() === session &&
-      error instanceof ApiError &&
-      [400, 401, 403].includes(error.status)
+      useAuthStore.getState().generation === generation &&
+      (getSession() === undefined ||
+        (error instanceof ApiError && error.status === 401))
     ) {
       saveSession(null);
     }
     throw error;
   } finally {
-    pending.delete(session);
+    pending.delete(generation);
   }
 }
 
-export function refreshSession(session: Tokens) {
-  const existing = pending.get(session);
+export function refreshSession() {
+  const { generation, session } = useAuthStore.getState();
+
+  if (session === null) return Promise.resolve();
+  const existing = pending.get(generation);
 
   if (existing) return existing;
 
-  const refresh = renew(session);
-
-  pending.set(session, refresh);
+  const refresh = renew(generation);
+  pending.set(generation, refresh);
 
   return refresh;
 }
 
 export async function logout() {
-  const session = getSession();
-  saveSession(null);
-  if (!session) return;
-  await apiClient(apiRoutes.logout, {
-    method: "POST",
-    body: JSON.stringify({ refresh: session.refresh }),
-  });
+  const { generation } = useAuthStore.getState();
+  await apiClient(apiRoutes.logout, { method: "POST" });
+  if (useAuthStore.getState().generation === generation) saveSession(null);
 }

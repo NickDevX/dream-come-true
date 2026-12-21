@@ -8,16 +8,20 @@ function refreshDelay(access: string) {
   try {
     const payload = access.split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
     const { exp } = JSON.parse(atob(payload));
+
     if (Number.isFinite(exp))
       return Math.max(30_000, exp * 1000 - Date.now() - 60_000);
-  } catch {
-    // A protected request can still trigger a refresh on 401.
-  }
+  } catch {}
 }
 
 export function useSessionRefresh() {
   const session = useSession();
+
   useEffect(() => {
+    if (session === undefined) {
+      void refreshSession().catch(() => undefined);
+      return;
+    }
     if (!session) return;
     const delay = refreshDelay(session.access);
     if (delay === undefined) return;
@@ -26,13 +30,14 @@ export function useSessionRefresh() {
     const refresh = async () => {
       if (getSession() !== session) return;
       try {
-        await refreshSession(session);
+        await refreshSession();
       } catch {
         if (!cancelled && getSession() === session) {
           timer = setTimeout(refresh, 60_000);
         }
       }
     };
+
     let timer = setTimeout(refresh, delay);
     return () => {
       cancelled = true;

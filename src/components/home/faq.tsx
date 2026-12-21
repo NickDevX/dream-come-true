@@ -23,7 +23,7 @@ const questions = [
 
 export default function Faq() {
   return (
-    <section id="faq" className="space-y-3.5 py-[68px]">
+    <section id="faq" className="space-y-3.5 py-[80px]">
       <h2 className="mb-0 sm:text-h1">Маєте запитання?</h2>
       <div className="mt-6 mb-0 space-y-3.5 xl:mt-10">
         {questions.map(([q, a], i) => (

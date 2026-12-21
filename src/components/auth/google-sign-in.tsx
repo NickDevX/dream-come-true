@@ -5,9 +5,9 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
-import { apiClient } from "@/lib/apiClient";
+import { ApiError, apiClient } from "@/lib/apiClient";
 import { apiRoutes, routes } from "@/lib/routes";
-import { saveSession } from "@/lib/useAuthStore";
+import { saveSession, useSession } from "@/lib/useAuthStore";
 import { challengeSchema, tokensSchema } from "@/schemas/auth-schema";
 
 const clientId = process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID;
@@ -39,15 +39,18 @@ function useButtonWidth() {
 }
 
 export function GoogleSignIn() {
+  const session = useSession();
   const router = useRouter();
   const { container, buttonWidth, zoom } = useButtonWidth();
   const [failed, setFailed] = useState(false);
 
   const challenge = useQuery({
     queryKey: ["google-challenge"],
-    enabled: Boolean(clientId) && !failed,
+    enabled: session !== undefined && Boolean(clientId) && !failed,
     queryFn: async () => {
-      const response = await apiClient(apiRoutes.googleChallenge);
+      const response = await apiClient(apiRoutes.googleChallenge, {
+        cache: "no-store",
+      });
 
       return challengeSchema.parse(response);
     },
@@ -78,6 +81,17 @@ export function GoogleSignIn() {
 
   if (!clientId) return null;
 
+  const error = auth.error ?? challenge.error;
+  let message = "Не вдалося увійти через Google.";
+  if (error instanceof ApiError && error.status === 403) {
+    message =
+      error.data.detail === "User account is inactive."
+        ? "Акаунт неактивний. Перевірте лист для підтвердження пошти."
+        : "Сервер відхилив вхід (403). Перевірте, чи дозволені файли cookie для цього сайту.";
+  } else if (error instanceof TypeError) {
+    message = "Не вдалося з’єднатися із сервером. Перевірте підключення.";
+  }
+
   function retry() {
     setFailed(false);
     auth.reset();
@@ -95,7 +109,7 @@ export function GoogleSignIn() {
         ) : failed || challenge.isError || auth.isError ? (
           <>
             <p role="alert" className="text-berry">
-              Не вдалося увійти через Google.
+              {message}
             </p>
             <Button
               type="button"

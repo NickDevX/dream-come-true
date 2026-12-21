@@ -22,7 +22,7 @@ const steps = [
 
 export default function HowItWorks() {
   return (
-    <section id="how-it-works" className="pt-14 pb-[38px]">
+    <section id="how-it-works" className="py-[80px]">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <h2 className="tracking-[-0.04em] sm:text-h1">Як це працює</h2>
         <Button

@@ -42,7 +42,7 @@ export default function Navbar() {
       aria-label="Головна навігація"
       className="bg-white text-pine"
     >
-      <div className="navbar mx-auto flex flex-wrap items-center justify-between px-4 py-3 font-semibold text-base sm:px-8 sm:py-4 xl:gap-20 xl:px-20 min-[1025px]:flex-nowrap min-[1025px]:gap-8">
+      <div className="navbar page-container flex flex-wrap items-center justify-between py-3 font-semibold text-base sm:py-4 xl:gap-20 min-[1025px]:flex-nowrap min-[1025px]:gap-8">
         <Link
           href={routes.home}
           onClick={() => setOpen(false)}

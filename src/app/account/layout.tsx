@@ -33,14 +33,10 @@ export default function AccountLayout({ children }: { children: ReactNode }) {
       );
   }, [router, session, pathname, signout.isIdle, publicSaved]);
   if (publicSaved && (!session || !user))
-    return (
-      <main className="mx-auto w-full gap-8 py-[80px] sm:px-8 xl:gap-20 xl:px-20">
-        {children}
-      </main>
-    );
+    return <main className="page-container py-[80px]">{children}</main>;
   if (!session)
     return (
-      <main className="mx-auto w-full p-8">
+      <main className="page-container py-8">
         <output>Перевіряємо вхід…</output>
       </main>
     );
@@ -56,7 +52,7 @@ export default function AccountLayout({ children }: { children: ReactNode }) {
     .join("")
     .toUpperCase();
   return (
-    <main className="grid w-full items-start gap-8 py-[80px] font-semibold text-base text-pine lg:grid-cols-[260px_minmax(0,1fr)] xl:grid-cols-[310px_minmax(0,1fr)] min-[1025px]:flex-nowrap">
+    <main className="page-container grid items-start gap-8 py-[80px] font-semibold text-base text-pine lg:grid-cols-[260px_minmax(0,1fr)] xl:grid-cols-[310px_minmax(0,1fr)] min-[1025px]:flex-nowrap">
       <aside className="rounded-[30px] bg-pine p-7 text-ivory lg:min-h-[560px]">
         {user ? (
           <>

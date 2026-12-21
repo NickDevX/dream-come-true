@@ -9,7 +9,7 @@ type Props = {
 
 export function AuthLayout({ children, titleId, recovery = false }: Props) {
   return (
-    <main className="mx-auto grid w-full gap-6 px-4 py-6 sm:px-8 sm:py-10 lg:grid-cols-[600fr_668fr] lg:pt-12 lg:pb-14 xl:gap-11 xl:px-16">
+    <main className="page-container grid gap-6 py-6 sm:py-10 lg:grid-cols-[600fr_668fr] lg:pt-12 lg:pb-14 xl:gap-11 xl:px-16">
       <aside className="hidden rounded-[40px] bg-pine px-[9%] pt-[54px] pb-14 text-white lg:block">
         {recovery ? (
           <div className="relative mx-auto aspect-[480/460] w-[97.56%] overflow-hidden rounded-[45%]">

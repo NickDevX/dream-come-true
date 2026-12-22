@@ -7,15 +7,24 @@ import { AccountPreview } from "@/components/account/AccountPreview";
 import { DreamForm } from "@/components/account/DreamForm";
 import { Button, buttonVariants } from "@/components/ui/button";
 
+import { useDream } from "@/hooks/useDreams";
 import { useProfile } from "@/hooks/useProfile";
-import { routes } from "@/lib/routes";
+import { dreamError, type EditableDream } from "@/lib/dreams";
+import { apiRoutes, routes } from "@/lib/routes";
 
 function Submission() {
   const params = useSearchParams();
   const { data: profile, isError, refetch } = useProfile();
+  const id = params.get("id");
+  const valid = id && /^[1-9]\d*$/.test(id) && Number.isSafeInteger(Number(id));
+  const edit = useDream<EditableDream>(
+    valid ? apiRoutes.dream(Number(id), "edit") : "",
+    true,
+  );
   if (params.get("preview") === "limit")
     return (
       <AccountPreview
+        isStatic={false}
         title="Цього місяця вже 3 з 3"
         description="Наступну мрію можна буде подати першого числа. Виправлення поточних заявок не використовують ліміт."
       >
@@ -68,9 +77,20 @@ function Submission() {
         </div>
       </section>
     );
-  const value = params.get("mode");
-  const mode = value === "draft" || value === "edit" ? value : "create";
-  return <DreamForm key={mode} mode={mode} firstName={profile.firstName} />;
+  if (id !== null) {
+    if (!valid) return <p>Некоректний номер мрії.</p>;
+    if (edit.error)
+      return (
+        <p role="alert">
+          {dreamError(edit.error)}{" "}
+          <Button onClick={() => edit.refetch()}>Повторити</Button>
+        </p>
+      );
+    if (!edit.data) return <output>Завантажуємо мрію…</output>;
+    if (!["draft", "published"].includes(edit.data.status))
+      return <p>Цю мрію вже не можна редагувати.</p>;
+  }
+  return <DreamForm key={id ?? "new"} initial={edit.data} profile={profile} />;
 }
 
 export default function NewDreamPage() {

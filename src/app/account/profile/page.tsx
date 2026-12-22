@@ -20,7 +20,14 @@ import {
   type Values,
 } from "./profile-form";
 
-const required = fields.filter(([key]) => key !== "bio" && key !== "email");
+const required = [
+  "firstName",
+  "lastName",
+  "phone",
+  "birthDate",
+  "recipientCategory",
+  "novaPostBranchName",
+] as const;
 
 export default function ProfilePage() {
   const { data } = useProfile();
@@ -52,10 +59,8 @@ function ProfileForm({ user }: { user: Profile }) {
     defaultValues: formValues(user),
   });
   const values = useWatch({ control });
-  const percent = Math.round(
-    (100 * required.filter(([key]) => values[key]?.trim()).length) /
-      required.length,
-  );
+  const filled = required.filter((key) => values[key]?.trim()).length;
+  const percent = Math.round((100 * filled) / required.length);
 
   useEffect(() => {
     if (!avatar) return;
@@ -66,13 +71,29 @@ function ProfileForm({ user }: { user: Profile }) {
   const photo = avatar === undefined ? user.avatar : avatar && preview;
 
   const save = useMutation({
-    mutationFn: (body: FormData | string) =>
-      apiClient<Profile>(apiRoutes.me, { method: "PATCH", body }),
-    onSuccess: async (profile) => {
+    mutationFn: (data: Values) =>
+      apiClient<Profile>(apiRoutes.me, {
+        method: "PATCH",
+        body: profileBody(data, dirtyFields, avatar),
+      }),
+    onSuccess: async (profile, data) => {
       const queryKey = ["me", generation];
       await client.cancelQueries({ queryKey });
       if (useAuthStore.getState().generation !== generation) return;
       client.setQueryData(queryKey, profile);
+      if (profile.firstName !== user.firstName)
+        void client.invalidateQueries({ queryKey: ["dreams", generation] });
+      if (
+        dirtyFields.novaPostBranchName &&
+        profile.novaPostBranchName !== data.novaPostBranchName.trim()
+      ) {
+        setError("novaPostBranchName", {
+          message:
+            "Сервер не зберіг відділення. Потрібне оновлення API профілю.",
+        });
+        setNotice("Перевірте відділення Нової пошти.");
+        return;
+      }
       reset(formValues(profile));
       setAvatar(undefined);
       setNotice("Зміни збережено.");
@@ -82,6 +103,12 @@ function ProfileForm({ user }: { user: Profile }) {
         for (const [key] of fields) {
           const message = error.data[key];
           if (message) setError(key, { message: String(message) });
+        }
+        if (error.status === 503) {
+          setNotice(
+            "Сервіс тимчасово недоступний. Спробуйте зберегти зміни пізніше.",
+          );
+          return;
         }
         if (error.data.avatar) {
           setNotice(String(error.data.avatar));
@@ -115,7 +142,7 @@ function ProfileForm({ user }: { user: Profile }) {
         onSubmit={handleSubmit((data) => {
           clearErrors();
           setNotice("");
-          save.mutate(profileBody(data, dirtyFields, avatar));
+          save.mutate(data);
         })}
       >
         <fieldset disabled={save.isPending} className="min-w-0">
@@ -241,9 +268,22 @@ function ProfileForm({ user }: { user: Profile }) {
                       {...props}
                       type={type}
                       readOnly={name === "email"}
-                      min={type === "number" ? 1 : undefined}
-                      max={type === "number" ? 99999 : undefined}
-                      placeholder={type === "tel" ? "+380671234567" : undefined}
+                      maxLength={
+                        name === "novaPostBranchName"
+                          ? 500
+                          : name === "city"
+                            ? 100
+                            : type === "text"
+                              ? 50
+                              : undefined
+                      }
+                      placeholder={
+                        name === "novaPostBranchName"
+                          ? "Львів, відділення №12"
+                          : type === "tel"
+                            ? "+380671234567"
+                            : undefined
+                      }
                       pattern={
                         type === "tel" ? "\\+[1-9][0-9]{7,14}" : undefined
                       }

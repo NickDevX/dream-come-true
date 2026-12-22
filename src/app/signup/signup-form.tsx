@@ -43,31 +43,57 @@ export default function SignupForm() {
       reset();
     },
     onError: (error) => {
-      if (error instanceof ApiError && error.status === 400) {
-        const { email, fullName, password, confirmPassword } = error.data;
-        if (email)
-          setError("email", {
-            message: [email]
-              .flat()
-              .includes("This email is already registered.")
-              ? "Цю пошту вже зареєстровано. Спробуйте увійти."
-              : "Перевірте електронну адресу.",
-          });
-        if (fullName) setError("name", { message: "Перевірте ім’я." });
+      if (error instanceof ApiError && [400, 409].includes(error.status)) {
+        const {
+          email,
+          fullName,
+          password,
+          confirmPassword,
+          detail,
+          non_field_errors,
+        } = error.data;
+        const duplicate = [email, detail, non_field_errors]
+          .flat()
+          .some(
+            (message) =>
+              typeof message === "string" &&
+              /^this email is already registered\.?$/i.test(message.trim()),
+          );
+        if (email || duplicate)
+          setError(
+            "email",
+            {
+              type: duplicate ? "duplicate" : "server",
+              message: duplicate
+                ? "Акаунт із цією адресою вже існує."
+                : "Перевірте електронну адресу.",
+            },
+            { shouldFocus: true },
+          );
+        if (fullName)
+          setError("name", { type: "server", message: "Перевірте ім’я." });
         if (password)
           setError("password", {
+            type: "server",
             message:
               "Оберіть складніший пароль, який не містить ваших особистих даних.",
           });
         if (confirmPassword)
-          setError("confirmation", { message: "Паролі не збігаються." });
-        if (email || fullName || password || confirmPassword) return;
+          setError("confirmation", {
+            type: "server",
+            message: "Паролі не збігаються.",
+          });
+        if (duplicate || email || fullName || password || confirmPassword)
+          return;
       }
       setError("root", {
         message: "Не вдалося створити акаунт. Спробуйте пізніше.",
       });
     },
   });
+
+  const duplicateEmail = errors.email?.type === "duplicate";
+  const serverError = fields.some(({ id }) => errors[id]?.type === "server");
 
   if (registeredEmail)
     return <RegisteredEmailComponent registeredEmail={registeredEmail} />;
@@ -166,10 +192,34 @@ export default function SignupForm() {
           </p>
         )}
 
-        {errors.root && (
-          <p role="alert" className="text-berry">
-            {errors.root.message}
-          </p>
+        {(duplicateEmail || serverError || errors.root) && (
+          <div
+            role="alert"
+            className="mt-5 rounded-2xl border border-berry/30 bg-berry/5 p-4 text-berry"
+          >
+            {duplicateEmail ? (
+              <>
+                <p>Цю пошту вже зареєстровано.</p>
+                <p className="mt-1 font-medium text-pine">
+                  <Link href={routes.signin} className="font-bold underline">
+                    Увійдіть
+                  </Link>{" "}
+                  або{" "}
+                  <Link
+                    href={routes.forgotPassword}
+                    className="font-bold underline"
+                  >
+                    відновіть пароль
+                  </Link>
+                  . Якщо ще не підтвердили пошту, перевірте вхідні листи та
+                  папку «Спам».
+                </p>
+              </>
+            ) : (
+              (errors.root?.message ??
+              "Перевірте виділені поля й спробуйте ще раз.")
+            )}
+          </div>
         )}
 
         <Button

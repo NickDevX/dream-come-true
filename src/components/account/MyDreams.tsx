@@ -1,157 +1,154 @@
 "use client";
-
-import {
-  ArrowRight,
-  BookOpen,
-  Brush,
-  Guitar,
-  Palette,
-  Plus,
-  Radio,
-} from "lucide-react";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
-import { StaticNotice } from "@/components/StaticNotice";
-import { buttonVariants } from "@/components/ui/button";
-import { routes } from "@/lib/routes";
+import { DreamPhoto } from "@/components/dreams/DreamCard";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { useDreamPages } from "@/hooks/useDreams";
+import { apiClient } from "@/lib/apiClient";
+import { dreamError, type MyDream, money, statuses } from "@/lib/dreams";
+import { apiRoutes, routes } from "@/lib/routes";
 
-const dreams = [
-  {
-    title: "Акустична гітара",
-    status: "На модерації",
-    icon: Guitar,
-    href: routes.dreamStatus("pending"),
-  },
-  {
-    title: "Етюдник",
-    status: "Потрібні зміни",
-    icon: Brush,
-    href: routes.editDream,
-  },
-  {
-    title: "Нотний зошит",
-    status: "Чернетка",
-    icon: BookOpen,
-    href: routes.draftDream,
-  },
-  {
-    title: "Радіо",
-    status: "Опубліковано",
-    icon: Radio,
-    href: routes.dreamStatus("published"),
-  },
-  {
-    title: "Фарби",
-    status: "Відхилено",
-    icon: Palette,
-    href: routes.dreamStatus("rejected"),
-  },
-];
-
-const notices = {
-  pending: {
-    title: "Мрія на модерації",
-    text: "Ми надішлемо результат на вашу пошту. Після схвалення історія з’явиться в каталозі.",
-  },
-  rejected: {
-    title: "Заявку відхилено",
-    text: "Ця мрія повторює вже подану історію. Перегляньте свої заявки в кабінеті.",
-  },
-  published: {
-    title: "Мрію опубліковано",
-    text: "Історія «Радіо» доступна в каталозі мрій.",
-  },
-};
-
+const dateFormat = new Intl.DateTimeFormat("uk-UA", {
+  dateStyle: "medium",
+  timeStyle: "short",
+  timeZone: "Europe/Kyiv",
+});
 export function MyDreams() {
-  const status = useSearchParams().get("status");
-  if (status === "pending" || status === "rejected" || status === "published") {
-    const { title, text } = notices[status];
-    return (
-      <section>
-        <h1 className="text-h2 tracking-tight sm:text-h1">{title}</h1>
-        <div className="mt-8 flex flex-col rounded-[32px] bg-white p-5 sm:mt-16 sm:min-h-[570px] sm:px-12 sm:py-[54px]">
-          <p className="text-berry text-script">Dream Come True</p>
-          <p className="mt-8 max-w-[780px] font-bold text-xl sm:mt-16 sm:text-h3">
-            {text}
-          </p>
-          <div className="mt-6">
-            <StaticNotice />
-          </div>
-          <div className="mt-auto flex flex-col gap-5 pt-10 sm:mb-14 sm:flex-row sm:flex-wrap">
-            <Link
-              href={routes.myDreams}
-              className={buttonVariants({ className: "xl:w-[328px]" })}
-            >
-              Мої мрії
-            </Link>
-            <Link
-              href={routes.dreams}
-              className={buttonVariants({
-                variant: "outline",
-                className: "px-5 xl:w-[290px]",
-              })}
-            >
-              Переглянути мрії
-            </Link>
-          </div>
-        </div>
-      </section>
-    );
-  }
+  const query = useDreamPages<MyDream>(apiRoutes.myDreams);
+  const client = useQueryClient();
+  const remove = useMutation({
+    mutationFn: (id: number) =>
+      apiClient<void>(apiRoutes.dream(id), { method: "DELETE" }),
+    onSuccess: () => client.invalidateQueries({ queryKey: ["dreams"] }),
+  });
+  const items = query.data?.pages.flatMap((page) => page.results);
   return (
     <section>
       <div className="flex flex-wrap items-center justify-between gap-5">
         <h1 className="text-h2 tracking-tight sm:text-h1">Мої мрії</h1>
-        <Link
-          href={routes.submitDream}
-          className={buttonVariants({ className: "sm:w-[230px]" })}
-        >
-          <Plus aria-hidden="true" /> Додати мрію
+        <Link href={routes.submitDream} className={buttonVariants()}>
+          + Додати мрію
         </Link>
       </div>
-      <div className="mt-6 space-y-3">
-        <StaticNotice />
-        <p>Приклад: подано 2 з 3 цього місяця · Чернетки не враховуються</p>
-      </div>
-      <ul className="mt-6 space-y-[18px]">
-        {dreams.map(({ title, status, icon: Icon, href }) => (
+      <p className="my-6">
+        Можна опублікувати до трьох нових мрій на місяць. Чернетки й редагування
+        не враховуються.
+      </p>
+      {query.isPending && <output>Завантажуємо мрії…</output>}
+      {query.isError && (
+        <p role="alert">
+          {dreamError(query.error)}{" "}
+          <Button variant="link" onClick={() => query.refetch()}>
+            Повторити
+          </Button>
+        </p>
+      )}
+      {remove.isError && <p role="alert">{dreamError(remove.error)}</p>}
+      {items?.length === 0 && (
+        <p>
+          У вас ще немає мрій. Додайте першу, щоб зберегти чернетку або
+          опублікувати її.
+        </p>
+      )}
+      <ul className="my-6 space-y-4">
+        {items?.map((d) => (
           <li
-            key={title}
-            className="grid grid-cols-[auto_1fr] items-center gap-4 rounded-3xl bg-white p-4 sm:grid-cols-[130px_1fr_auto] md:gap-[30px] md:pr-[26px]"
+            key={d.id}
+            className="grid items-center gap-4 rounded-3xl bg-white p-5 sm:grid-cols-[130px_minmax(0,1fr)] xl:grid-cols-[130px_minmax(0,1fr)_auto]"
           >
-            <div className="grid size-16 place-items-center rounded-2xl bg-honey/20 sm:h-[118px] sm:w-[130px]">
-              <Icon
-                aria-hidden="true"
-                className="size-8 sm:size-12"
-                strokeWidth={1.5}
-              />
-            </div>
-            <div>
-              <h2 className="font-bold text-lg sm:text-h3">{title}</h2>
-              <span className="mt-2 inline-flex min-h-[38px] items-center rounded-full bg-honey/30 px-3 text-sm sm:mt-5 sm:w-[196px] sm:px-[18px] sm:text-label">
-                {status}
+            <DreamPhoto src={d.image} className="h-28 w-32 rounded-2xl" />
+            <div className="min-w-0 break-words">
+              <h2 className="text-h3">{d.title || "Без назви"}</h2>
+              {d.fundraising ? (
+                <div className="my-2 text-label">
+                  <p>
+                    Зібрано {money(d.fundraising.total_collected)} із{" "}
+                    {money(d.fundraising.goal)}
+                  </p>
+                  <progress
+                    aria-label="Прогрес збору"
+                    className="w-full accent-berry"
+                    max={100}
+                    value={Number(d.fundraising.progress_percentage)}
+                  />
+                  <p>
+                    {d.fundraising.is_completed
+                      ? "Цілі досягнуто"
+                      : d.fundraising.is_closed
+                        ? "Банку закрито"
+                        : `Залишилось зібрати ${money(d.fundraising.remaining_amount)}`}
+                  </p>
+                </div>
+              ) : (
+                d.budget && <p className="my-2">{money(d.budget)}</p>
+              )}
+              {d.status === "reserved" && d.reserved_until && (
+                <p>
+                  Заброньовано до{" "}
+                  <time dateTime={d.reserved_until}>
+                    {dateFormat.format(new Date(d.reserved_until))}
+                  </time>{" "}
+                  (Київ)
+                </p>
+              )}
+              {d.status === "fulfilled" && d.fulfilled_at && (
+                <p>
+                  Здійснено{" "}
+                  <time dateTime={d.fulfilled_at}>
+                    {dateFormat.format(new Date(d.fulfilled_at))}
+                  </time>{" "}
+                  (Київ)
+                </p>
+              )}
+              <span className="inline-flex rounded-full bg-honey/30 px-4 py-2 text-label">
+                {statuses[d.status]}
               </span>
             </div>
-            <Link
-              href={href}
-              aria-label={`Відкрити мрію «${title}»`}
-              className={buttonVariants({
-                variant: "outline",
-                className: "col-span-full px-5 sm:col-span-1 xl:w-[204px]",
-              })}
-            >
-              Відкрити <ArrowRight aria-hidden="true" />
-            </Link>
+            <div className="flex flex-wrap items-center gap-2 sm:col-span-2 xl:col-span-1 xl:flex-col">
+              {d.status === "published" && (
+                <Link className="underline" href={routes.dream(d.id)}>
+                  Переглянути
+                </Link>
+              )}
+              {(d.status === "draft" || d.status === "published") && (
+                <>
+                  <Link
+                    className={buttonVariants({
+                      variant: "outline",
+                      className: "px-5",
+                    })}
+                    href={routes.editDream(d.id)}
+                  >
+                    {d.status === "draft" ? "Продовжити" : "Редагувати"}
+                  </Link>
+                  <Button
+                    variant="link"
+                    disabled={remove.isPending}
+                    onClick={() => {
+                      if (
+                        window.confirm(
+                          `Видалити мрію «${d.title || "Без назви"}»?`,
+                        )
+                      )
+                        remove.mutate(d.id);
+                    }}
+                  >
+                    Видалити
+                  </Button>
+                </>
+              )}
+            </div>
           </li>
         ))}
       </ul>
-      <Link
-        href={routes.dreamLimit}
-        className="mt-6 inline-block text-label underline underline-offset-4 hover:text-berry"
-      >
-        Приклад вичерпаного ліміту
-      </Link>
+      {query.hasNextPage && (
+        <Button
+          disabled={query.isFetching}
+          onClick={() => query.fetchNextPage()}
+        >
+          Показати ще
+        </Button>
+      )}
     </section>
   );
 }

@@ -5,7 +5,7 @@ const catalog = "/dreams";
 
 export const routes = {
   catalog,
-  dream: (id: string) => `${catalog}/${encodeURIComponent(id)}`,
+  dream: (id: number) => `${catalog}/${encodeURIComponent(id)}`,
   home: "/",
   profile: "/account/profile",
   dreams: "/#dreams",
@@ -13,10 +13,7 @@ export const routes = {
   faq: "/#faq",
   saved: "/account/saved",
   myDreams,
-  dreamStatus: (status: string) =>
-    `${myDreams}?status=${encodeURIComponent(status)}`,
-  draftDream: `${submitDream}?mode=draft`,
-  editDream: `${submitDream}?mode=edit`,
+  editDream: (id: number) => `${submitDream}?id=${id}`,
   identityPending: "/account/verify/pending",
   help: "/account/help",
   verifyIdentity: "/account/verify",
@@ -30,6 +27,11 @@ export const routes = {
 } as const;
 
 export const apiRoutes = {
+  dreams: "/dreams/",
+  myDreams: "/dreams/my/",
+  savedDreams: "/dreams/saved/",
+  dream: (id: number, action?: "publish" | "save" | "edit") =>
+    `/dreams/${id}/${action ? `${action}/` : ""}`,
   csrf: "/auth/csrf/",
   profileChoices: "/auth/profile/choices/",
   me: "/auth/me/",

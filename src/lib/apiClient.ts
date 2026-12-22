@@ -73,7 +73,7 @@ export async function apiClient<T>(
     });
   }
 
-  const isPublic = publicRoutes.has(endpoint);
+  const isPublic = publicRoutes.has(endpoint.split("?")[0]);
   if (!isPublic && getSession() === undefined) await refreshSession();
   const { generation, session: active } = useAuthStore.getState();
   const session = isPublic ? null : active;
@@ -103,8 +103,8 @@ export async function apiClient<T>(
       data && typeof data === "object" ? data : {},
     );
   }
-  if (response.status === 204) return undefined as T;
-  return response.json();
+  const body = await response.text();
+  return body ? JSON.parse(body) : (undefined as T);
 }
 
 async function renew(generation: number) {

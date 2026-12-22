@@ -72,18 +72,38 @@ export default function SignupForm() {
           );
         if (fullName)
           setError("name", { type: "server", message: "Перевірте ім’я." });
-        if (password)
-          setError("password", {
-            type: "server",
-            message:
-              "Оберіть складніший пароль, який не містить ваших особистих даних.",
-          });
+        const similarToEmail = [
+          password,
+          detail,
+          non_field_errors,
+          Array.isArray(error.data) ? error.data : [],
+        ]
+          .flat()
+          .includes("The password is too similar to the email.");
+        if (password || similarToEmail)
+          setError(
+            "password",
+            {
+              type: "server",
+              message: similarToEmail
+                ? "Пароль надто схожий на вашу електронну адресу. Оберіть інший пароль."
+                : "Оберіть складніший пароль, який не містить ваших особистих даних.",
+            },
+            { shouldFocus: !email && !duplicate && !fullName },
+          );
         if (confirmPassword)
           setError("confirmation", {
             type: "server",
             message: "Паролі не збігаються.",
           });
-        if (duplicate || email || fullName || password || confirmPassword)
+        if (
+          duplicate ||
+          email ||
+          fullName ||
+          password ||
+          similarToEmail ||
+          confirmPassword
+        )
           return;
       }
       setError("root", {

@@ -5,12 +5,14 @@ type AccountPreviewProps = {
   title: string;
   description: string;
   children: ReactNode;
+  isStatic?: boolean;
 };
 
 export function AccountPreview({
   title,
   description,
   children,
+  isStatic = true,
 }: AccountPreviewProps) {
   return (
     <section className="min-w-0">
@@ -20,9 +22,11 @@ export function AccountPreview({
         <p className="mt-8 max-w-2xl text-pretty font-bold text-xl leading-[1.45] sm:mt-14 sm:text-[22px]">
           {description}
         </p>
-        <div className="mt-6">
-          <StaticNotice />
-        </div>
+        {isStatic && (
+          <div className="mt-6">
+            <StaticNotice />
+          </div>
+        )}
         <div className="mt-auto flex flex-col gap-4 pt-10 sm:flex-row sm:flex-wrap sm:items-center">
           {children}
         </div>

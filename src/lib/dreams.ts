@@ -1,27 +1,87 @@
-export const dreams = [
-  {
-    id: "paint",
-    person: "Марко, 10 років   /   Дитина",
-    title: "Набір акварелей",
-    text: "Хочу малювати річку й наш дім, щоб надіслати малюнок татові.",
-    price: "850 ₴",
-    badge: "Подарунок",
-  },
-  {
-    id: "radio",
-    person: "Ганна, 72 роки   /   Поважний вік",
-    title: "Кишенькове радіо",
-    text: "Зранку слухаю новини, а в неділю чекаю на улюблені пісні.",
-    price: "1 200 ₴",
-    badge: "Подарунок",
-  },
-  {
-    id: "guitar",
-    person: "Олена, 28 років   /   ВПО",
-    title: "Акустична гітара",
-    text: "Після переїзду хочу знову вчити дітей грати на гітарі.",
-    price: "4 500 ₴",
-    badge: "Банка mono",
-  },
-] as const;
-export type Dream = (typeof dreams)[number];
+import { ApiError, apiClient } from "./apiClient";
+import { apiRoutes } from "./routes";
+
+export const categories = {
+  idp: "ВПО",
+  elderly: "Людина поважного віку",
+  child: "Дитина",
+};
+export const statuses = {
+  draft: "Чернетка",
+  published: "Опубліковано",
+  reserved: "Зарезервовано",
+  fulfilled: "Здійснено",
+};
+export type Page<T> = { results: T[]; next: string | null; count: number };
+type DreamBase = {
+  id: number;
+  title: string;
+  image: string | null;
+  budget: string | null;
+  status: keyof typeof statuses;
+  fulfillment_method: "delivery" | "monobank" | "";
+};
+type Fundraising = {
+  goal: string;
+  remaining_amount: string;
+  is_completed: boolean;
+  is_closed: boolean;
+  total_collected: string;
+  progress_percentage: string;
+  is_active: boolean;
+} | null;
+export type MyDream = DreamBase & {
+  fundraising: Fundraising;
+  reserved_until: string | null;
+  fulfilled_at: string | null;
+};
+export type EditableDream = DreamBase & {
+  description: string;
+  age: number | null;
+  recipient_category: keyof typeof categories | "";
+  product_url: string;
+  monobank_url: string;
+};
+export type Dream = Omit<EditableDream, "product_url" | "monobank_url"> & {
+  fundraising: Fundraising;
+  recipient_name: string;
+  is_saved: boolean;
+};
+export type Detail = Dream &
+  Pick<EditableDream, "product_url" | "monobank_url">;
+export function person(d: Dream) {
+  return [
+    d.recipient_name,
+    d.age && `${d.age} р.`,
+    d.recipient_category && categories[d.recipient_category],
+  ]
+    .filter(Boolean)
+    .join(" / ");
+}
+export function money(value: string | null) {
+  return value ? `${Number(value).toLocaleString("uk-UA")} ₴` : "";
+}
+export function saveDream(id: number, save: boolean) {
+  return apiClient<void>(apiRoutes.dream(id, "save"), {
+    method: save ? "POST" : "DELETE",
+  });
+}
+export async function writeDream(id: number | undefined, body: FormData) {
+  return apiClient<EditableDream>(id ? apiRoutes.dream(id) : apiRoutes.dreams, {
+    method: id ? "PATCH" : "POST",
+    body,
+  });
+}
+export function dreamError(error: unknown) {
+  if (error instanceof ApiError) {
+    if (error.status === 404)
+      return "Мрію не знайдено або вона більше недоступна.";
+    if (error.status === 400 || error.status === 403) {
+      const messages = Object.values(error.data)
+        .flat()
+        .filter((v) => typeof v === "string");
+      if (messages.length) return messages.join(" ");
+    }
+  }
+  return "Не вдалося виконати запит. Спробуйте ще раз.";
+}

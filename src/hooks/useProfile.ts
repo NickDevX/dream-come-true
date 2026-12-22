@@ -15,8 +15,8 @@ export type Profile = {
   recipientCategory: string;
   region: string;
   city: string;
-  address: string;
-  novaPostBranch: number | null;
+  novaPostBranchId: number | null;
+  novaPostBranchName: string;
   bio: string;
   avatar: string | null;
   isEmailVerified: boolean;

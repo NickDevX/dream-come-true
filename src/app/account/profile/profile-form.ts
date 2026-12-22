@@ -7,10 +7,9 @@ export const fields = [
   ["phone", "Телефон", "tel"],
   ["birthDate", "Дата народження", "date"],
   ["recipientCategory", "Категорія отримувача", "recipientCategories"],
-  ["region", "Область", "regions"],
-  ["city", "Населений пункт", "text"],
-  ["address", "Адреса", "text"],
-  ["novaPostBranch", "Відділення Нової пошти", "number"],
+  ["region", "Область • необов’язково", "regions"],
+  ["city", "Населений пункт • необов’язково", "text"],
+  ["novaPostBranchName", "Відділення Нової пошти (місто й номер)", "text"],
   ["bio", "Про себе • необов’язково", "textarea"],
 ] as const;
 
@@ -30,12 +29,11 @@ export function profileBody(
   dirty: Partial<Record<Field, boolean>>,
   avatar?: File | null,
 ) {
-  const patch: Record<string, string | number | null> = {};
+  const patch: Record<string, string | null> = {};
   for (const [key] of fields) {
     if (key === "email" || !dirty[key]) continue;
     const value = values[key].trim();
-    if (key === "novaPostBranch") patch[key] = value ? Number(value) : null;
-    else if (key === "birthDate") patch[key] = value || null;
+    if (key === "birthDate") patch[key] = value || null;
     else patch[key] = value;
   }
   if (avatar === null) patch.avatar = null;

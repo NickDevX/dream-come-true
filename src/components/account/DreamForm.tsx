@@ -1,314 +1,323 @@
 "use client";
-
-import { ArrowRight, BookOpen, Brush, Guitar, Plus } from "lucide-react";
-import Image from "next/image";
-import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useRouter } from "next/navigation";
+import { useEffect, useState } from "react";
 import { DocumentLink } from "@/app/signup/document-link";
-import { StaticNotice } from "@/components/StaticNotice";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { DreamPhoto } from "@/components/dreams/DreamCard";
+import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { routes } from "@/lib/routes";
-
-const samples = {
-  create: {
-    title: "Акустична гітара",
-    story: "Після переїзду хочу знову вчити дітей грати на гітарі.",
-    icon: Guitar,
-  },
-  edit: {
-    title: "Етюдник",
-    story: "Мені потрібен етюдник формату А3 для занять на природі.",
-    icon: Brush,
-  },
-  draft: {
-    title: "Нотний зошит",
-    story: "Хочу записувати власні мелодії під час занять музикою.",
-    icon: BookOpen,
-  },
-};
-
-const methods = ["Тільки опис", "Банка mono", "З магазину"] as const;
-type Method = (typeof methods)[number];
+import type { Profile } from "@/hooks/useProfile";
+import { apiClient } from "@/lib/apiClient";
+import {
+  categories,
+  dreamError,
+  type EditableDream,
+  money,
+  writeDream,
+} from "@/lib/dreams";
+import { apiRoutes, routes } from "@/lib/routes";
+import { useAuthStore } from "@/lib/useAuthStore";
 
 export function DreamForm({
-  mode,
-  firstName,
+  initial,
+  profile,
 }: {
-  mode: keyof typeof samples;
-  firstName: string;
+  initial?: EditableDream;
+  profile: Profile;
 }) {
-  const sample = samples[mode];
-  const Icon = sample.icon;
-  const [title, setTitle] = useState(sample.title);
-  const [story, setStory] = useState(sample.story);
-  const [method, setMethod] = useState<Method>("Тільки опис");
-  const [links, setLinks] = useState({ "Банка mono": "", "З магазину": "" });
-  const [amount, setAmount] = useState("4500");
-  const [photo, setPhoto] = useState("");
-  const [photoError, setPhotoError] = useState(false);
+  const router = useRouter();
+  const client = useQueryClient();
+  const published = initial?.status === "published";
+  const locked = published && initial.fulfillment_method === "monobank";
+  const [id, setId] = useState(initial?.id);
   const [preview, setPreview] = useState(false);
-  const file = useRef<HTMLInputElement>(null);
-  const heading = useRef<HTMLHeadingElement>(null);
-  const mono = method === "Банка mono";
-
-  useEffect(() => {
-    return () => {
-      if (photo) URL.revokeObjectURL(photo);
-    };
-  }, [photo]);
-
-  function showPreview(next: boolean) {
-    setPreview(next);
-    heading.current?.focus();
-    heading.current?.scrollIntoView({ block: "start" });
-  }
-
-  const illustration = (
-    <div
-      className={`relative grid place-items-center overflow-hidden bg-honey/20 text-pine ${preview ? "h-52 rounded-[32px] sm:h-[308px]" : "h-[110px] w-[156px] rounded-2xl"}`}
-    >
-      {photo ? (
-        <Image
-          src={photo}
-          alt="Фото мрії"
-          fill
-          unoptimized
-          className="object-cover"
-          onError={() => {
-            setPhoto("");
-            setPhotoError(true);
-          }}
-        />
-      ) : (
-        <Icon size={preview ? 104 : 50} strokeWidth={1.4} aria-hidden="true" />
-      )}
-    </div>
+  const [method, setMethod] = useState(
+    initial?.fulfillment_method || "delivery",
   );
+  const [image, setImage] = useState<File | null | undefined>();
+  const [photo, setPhoto] = useState(initial?.image ?? null);
+  const [photoError, setPhotoError] = useState(false);
+  const [values, setValues] = useState({
+    title: initial?.title ?? "",
+    description: initial?.description ?? "",
+    age: initial?.age?.toString() ?? "",
+    recipient_category:
+      initial?.recipient_category || profile.recipientCategory,
+    budget: initial?.budget ?? "",
+    product_url: initial?.product_url ?? "",
+    monobank_url: initial?.monobank_url ?? "",
+  });
+  const mono = method === "monobank";
+  const link = mono ? "monobank_url" : "product_url";
+  useEffect(() => {
+    if (!image) {
+      setPhoto(image === null ? null : (initial?.image ?? null));
+      return;
+    }
+    const url = URL.createObjectURL(image);
+    setPhoto(url);
+    return () => URL.revokeObjectURL(url);
+  }, [image, initial?.image]);
 
+  function field(key: keyof typeof values) {
+    return {
+      name: key,
+      value: values[key],
+      onChange: (
+        e: React.ChangeEvent<
+          HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement
+        >,
+      ) => setValues({ ...values, [key]: e.target.value }),
+    };
+  }
+  const save = useMutation({
+    mutationFn: async (publish: boolean) => {
+      const generation = useAuthStore.getState().generation;
+      const body = new FormData();
+      for (const [key, value] of Object.entries(values)) {
+        body.set(key, value.trim());
+      }
+      body.set("fulfillment_method", method);
+      body.set(mono ? "product_url" : "monobank_url", "");
+      if (image) body.set("image", image);
+      if (image === null && id) body.set("image", "");
+      const dream = await writeDream(id, body);
+      if (useAuthStore.getState().generation !== generation)
+        throw new Error("Session changed");
+      setId(dream.id);
+      if (publish && !published) {
+        await apiClient(apiRoutes.dream(dream.id, "publish"), {
+          method: "POST",
+        });
+      }
+    },
+    onSuccess: () => router.replace(routes.myDreams),
+    onError: (error) => {
+      if (dreamError(error).includes("трьох мрій за календарний місяць"))
+        router.replace(routes.dreamLimit);
+    },
+    onSettled: () => client.invalidateQueries({ queryKey: ["dreams"] }),
+  });
+  const busy = save.isPending || save.isSuccess;
+  const message = save.isError && (
+    <p role="alert" className="text-berry">
+      {dreamError(save.error)}{" "}
+      {id && !published && "Чернетка доступна в розділі «Мої мрії»."}
+    </p>
+  );
+  function changeView(next: boolean) {
+    save.reset();
+    setPreview(next);
+    window.scrollTo({ top: 0 });
+  }
   return (
     <section className="grid min-w-0 grid-cols-1 gap-6">
-      <h1
-        ref={heading}
-        tabIndex={-1}
-        className="scroll-mt-32 text-h2 tracking-tight outline-none sm:text-h1"
-      >
-        {preview
-          ? "Перед поданням"
-          : mode === "create"
-            ? "Нова мрія"
-            : "Редагувати мрію"}
+      <h1 className="text-h2 tracking-tight sm:text-h1">
+        {preview ? "Попередній перегляд" : id ? "Редагувати мрію" : "Нова мрія"}
       </h1>
-      <StaticNotice />
       {preview ? (
-        <>
-          {illustration}
-          <h2 className="break-words">{title}</h2>
+        <div className="grid min-w-0 gap-6 rounded-[32px] bg-white p-5 [overflow-wrap:anywhere] sm:p-10">
+          <DreamPhoto src={photo} className="h-52 rounded-3xl sm:h-[308px]" />
+          <h2>{values.title}</h2>
           <p className="text-berry text-label">
-            {firstName} /{" "}
-            {method === "Тільки опис"
-              ? "За описом"
-              : `${method} · ${Number(amount).toLocaleString("uk-UA")} ₴`}
+            {profile.firstName} · {values.age} р. ·{" "}
+            {categories[values.recipient_category as keyof typeof categories]}
           </p>
-          <p className="whitespace-pre-line break-words">{story}</p>
-          {method !== "Тільки опис" && (
-            <p className="break-all text-label">{links[method]}</p>
-          )}
-          <p className="rounded-2xl bg-white p-5">
-            Після подання мрію перевірить модератор. Редагування потребує
-            повторної перевірки.
-          </p>
-          <div className="flex flex-col gap-4 sm:flex-row sm:flex-wrap">
-            <Link
-              href={routes.dreamStatus("pending")}
-              className={buttonVariants({ className: "px-4 sm:min-w-[286px]" })}
-            >
-              Подати на модерацію
-            </Link>
+          <p className="whitespace-pre-line">{values.description}</p>
+          <strong>
+            {mono ? "Банка mono" : "Подарунок"} · {money(values.budget)}
+          </strong>
+          <p>{values[link]}</p>
+          {message}
+          <div className="flex flex-wrap gap-4">
+            <Button disabled={busy} onClick={() => save.mutate(true)}>
+              {save.isPending
+                ? "Зберігаємо…"
+                : published
+                  ? "Зберегти зміни"
+                  : "Опублікувати мрію"}
+            </Button>
             <Button
-              type="button"
+              disabled={busy}
               variant="outline"
-              onClick={() => showPreview(false)}
+              onClick={() => changeView(false)}
             >
               Змінити
             </Button>
           </div>
-        </>
+        </div>
       ) : (
-        <>
-          <p className="text-berry">
-            {mode === "edit"
-              ? "Модератор просить уточнити розмір етюдника."
-              : "Приклад ліміту: цього місяця можна подати ще 1 мрію з 3."}
-          </p>
-          <form
-            className="grid min-w-0 grid-cols-1 gap-8 rounded-[32px] bg-white p-5 sm:p-10"
-            onSubmit={(event) => {
-              event.preventDefault();
-              showPreview(true);
-            }}
-          >
-            <label htmlFor="dream-title" className="grid gap-2 text-label">
-              Назва мрії
+        <form
+          className="grid min-w-0 grid-cols-1 gap-6 rounded-[32px] bg-white p-5 sm:p-10"
+          onSubmit={(e) => {
+            e.preventDefault();
+            changeView(true);
+          }}
+        >
+          <label htmlFor="dream-title" className="grid gap-2 text-label">
+            Назва мрії
+            <Input
+              id="dream-title"
+              required
+              minLength={3}
+              maxLength={150}
+              {...field("title")}
+            />
+          </label>
+          <label className="grid gap-2 text-label">
+            Ваша історія
+            <textarea
+              required
+              rows={5}
+              maxLength={3000}
+              {...field("description")}
+              className="min-w-0 rounded-2xl border border-pine p-4 font-normal"
+            />
+          </label>
+          <div className="grid gap-4 sm:grid-cols-[2fr_1fr]">
+            <label className="grid min-w-0 gap-2 text-label">
+              Категорія отримувача
+              <select
+                required
+                {...field("recipient_category")}
+                className="min-w-0 rounded-xl border border-pine px-3 py-3"
+              >
+                <option value="">Оберіть категорію</option>
+                {Object.entries(categories).map(([key, label]) => (
+                  <option key={key} value={key}>
+                    {label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label htmlFor="dream-age" className="grid gap-2 text-label">
+              Вік отримувача
               <Input
-                id="dream-title"
+                id="dream-age"
+                type="number"
+                min={1}
+                max={120}
                 required
-                value={title}
-                onChange={(event) => setTitle(event.target.value)}
+                {...field("age")}
               />
             </label>
-            <label className="grid gap-2 text-label">
-              Ваша історія
-              <textarea
-                required
-                rows={4}
-                value={story}
-                onChange={(event) => setStory(event.target.value)}
-                className="min-w-0 rounded-2xl border border-pine p-4 font-normal focus-visible:ring-2 focus-visible:ring-honey"
-              />
-            </label>
-            <div className="flex flex-wrap items-center gap-4">
-              {illustration}
+          </div>
+          <div className="flex flex-wrap items-center gap-4">
+            <DreamPhoto src={photo} className="h-28 w-40 rounded-2xl" />
+            <label className="grid min-w-0 gap-2 text-label">
+              Фото мрії (JPEG або PNG, до 5 МБ)
               <input
-                ref={file}
-                hidden
                 type="file"
-                accept="image/png,image/jpeg,image/webp"
+                className="max-w-full file:cursor-pointer file:rounded-xl file:bg-ivory file:p-3"
+                accept="image/png,image/jpeg"
                 onChange={(event) => {
                   const selected = event.target.files?.[0];
                   if (!selected) return;
                   event.target.value = "";
-                  if (
-                    !["image/jpeg", "image/png", "image/webp"].includes(
-                      selected.type,
-                    )
-                  ) {
-                    setPhotoError(true);
-                    return;
-                  }
-                  setPhotoError(false);
-                  setPhoto(URL.createObjectURL(selected));
+                  const invalid =
+                    !["image/jpeg", "image/png"].includes(selected.type) ||
+                    selected.size > 5 * 1024 * 1024;
+                  setPhotoError(invalid);
+                  if (!invalid) setImage(selected);
                 }}
               />
+            </label>
+            {photo && (
               <Button
+                variant="link"
                 type="button"
-                variant="outline"
-                className="px-6"
-                onClick={() => file.current?.click()}
+                onClick={() => {
+                  setImage(null);
+                  setPhotoError(false);
+                }}
               >
-                <Plus aria-hidden="true" />{" "}
-                {photo ? "Змінити фото" : "Додати фото"}
+                Прибрати фото
               </Button>
-              {photo && (
-                <Button
-                  variant="link"
-                  type="button"
-                  onClick={() => {
-                    setPhoto("");
-                    setPhotoError(false);
-                  }}
-                >
-                  Прибрати фото
-                </Button>
-              )}
-              {photoError && (
-                <p role="alert" className="text-berry">
-                  Оберіть фото у форматі JPEG, PNG або WebP.
-                </p>
-              )}
-            </div>
-            <fieldset className="min-w-0">
-              <legend className="mb-5 text-h3">Як вам можна допомогти?</legend>
-              <div className="grid gap-3 md:grid-cols-3">
-                {methods.map((option) => (
-                  <Button
-                    key={option}
-                    type="button"
-                    variant={method === option ? "secondary" : "outline"}
-                    aria-pressed={method === option}
-                    className="min-w-0 px-3"
-                    onClick={() => setMethod(option)}
-                  >
-                    {option}
-                  </Button>
-                ))}
-              </div>
-            </fieldset>
-            {method === "Тільки опис" ? (
-              <p>Достатньо опису. Посилання та точна сума не потрібні.</p>
-            ) : (
-              <div className="grid gap-4 sm:grid-cols-[5fr_3fr]">
-                <label
-                  htmlFor="dream-link"
-                  className="grid min-w-0 gap-2 text-label"
-                >
-                  {mono ? "Посилання на банку" : "Посилання на товар"}
-                  <Input
-                    id="dream-link"
-                    required
-                    type="url"
-                    pattern={
-                      mono
-                        ? "https://send[.]monobank[.]ua/jar/.+"
-                        : "https://.+"
-                    }
-                    placeholder={
-                      mono
-                        ? "https://send.monobank.ua/jar/…"
-                        : "https://shop.example/guitar"
-                    }
-                    value={links[method]}
-                    onChange={(event) =>
-                      setLinks({ ...links, [method]: event.target.value })
-                    }
-                  />
-                </label>
-                <label
-                  htmlFor="dream-amount"
-                  className="grid min-w-0 gap-2 text-label"
-                >
-                  Сума, ₴
-                  <Input
-                    id="dream-amount"
-                    required
-                    type="number"
-                    min="0.01"
-                    step="0.01"
-                    inputMode="decimal"
-                    value={amount}
-                    onChange={(event) => setAmount(event.target.value)}
-                  />
-                </label>
-              </div>
             )}
-            <p className="rounded-2xl bg-ivory p-5">
-              {mono
-                ? "Перевірте ліміти банку, податки та можливий вплив на соціальні виплати."
-                : "Не додавайте адресу, телефон чи документи до опису та фотографій."}
-            </p>
-            <div className="flex flex-col gap-4 sm:flex-row sm:flex-wrap">
+            {photoError && (
+              <p role="alert" className="text-berry">
+                Фото не додано. Виберіть JPEG або PNG до 5 МБ.
+              </p>
+            )}
+          </div>
+          <fieldset disabled={published}>
+            <legend className="mb-4 text-h3">Як вам можна допомогти?</legend>
+            <div className="flex flex-wrap gap-3">
+              {(["delivery", "monobank"] as const).map((option) => (
+                <Button
+                  key={option}
+                  type="button"
+                  variant={method === option ? "secondary" : "outline"}
+                  aria-pressed={method === option}
+                  onClick={() => setMethod(option)}
+                >
+                  {option === "delivery" ? "З магазину" : "Банка mono"}
+                </Button>
+              ))}
+            </div>
+          </fieldset>
+          <div className="grid gap-4 sm:grid-cols-[5fr_3fr]">
+            <label
+              htmlFor="dream-url"
+              className="grid min-w-0 gap-2 text-label"
+            >
+              {mono ? "Посилання на банку" : "Посилання на товар"}
+              <Input
+                id="dream-url"
+                required
+                type="url"
+                maxLength={2048}
+                readOnly={locked}
+                pattern={
+                  mono ? "https://send[.]monobank[.]ua/jar/.+" : "https?://.+"
+                }
+                {...field(link)}
+              />
+            </label>
+            <label htmlFor="dream-budget" className="grid gap-2 text-label">
+              Сума, ₴
+              <Input
+                id="dream-budget"
+                required
+                type="number"
+                min="0.01"
+                max="99999999.99"
+                step="0.01"
+                readOnly={locked}
+                {...field("budget")}
+              />
+            </label>
+          </div>
+          <p className="rounded-2xl bg-ivory p-5">
+            {mono
+              ? "Сума має збігатися з ціллю банки. Після підключення змінити суму та банку не можна."
+              : "Не додавайте адресу, телефон чи документи до опису та фотографій."}
+          </p>
+          {message}
+          <div className="flex flex-wrap gap-4">
+            <Button
+              type="submit"
+              disabled={
+                busy ||
+                values.title.trim().length < 3 ||
+                !values.description.trim()
+              }
+            >
+              Переглянути →
+            </Button>
+            {!published && (
               <Button
-                type="submit"
-                className="px-5 sm:min-w-[268px]"
-                disabled={!title.trim() || !story.trim()}
+                variant="outline"
+                type="button"
+                disabled={busy}
+                onClick={() => save.mutate(false)}
               >
-                Переглянути <ArrowRight aria-hidden="true" />
+                {save.isPending ? "Зберігаємо…" : "Зберегти чернетку"}
               </Button>
-              <Link
-                href={routes.myDreams}
-                className={buttonVariants({
-                  variant: "outline",
-                  className: "px-5 sm:min-w-[238px]",
-                })}
-              >
-                Зберегти чернетку
-              </Link>
-            </div>
-            <div className="text-berry">
-              <DocumentLink name="terms">Умови використання</DocumentLink>
-            </div>
-          </form>
-        </>
+            )}
+          </div>
+          <DocumentLink name="terms">Умови використання</DocumentLink>
+        </form>
       )}
     </section>
   );

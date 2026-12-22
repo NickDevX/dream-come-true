@@ -16,7 +16,7 @@ export default function WaitingDreams() {
           />
         </div>
 
-        <DreamGrid />
+        <DreamGrid featured />
       </div>
     </section>
   );

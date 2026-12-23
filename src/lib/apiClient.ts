@@ -14,6 +14,7 @@ export const BASE_URL =
 const publicRoutes = new Set<string>([
   apiRoutes.csrf,
   apiRoutes.profileChoices,
+  apiRoutes.branches,
   apiRoutes.resetPassword,
   apiRoutes.confirmPassword,
   apiRoutes.login,

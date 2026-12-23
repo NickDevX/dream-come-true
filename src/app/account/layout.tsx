@@ -53,7 +53,7 @@ export default function AccountLayout({ children }: { children: ReactNode }) {
     .toUpperCase();
   return (
     <main className="page-container grid items-start gap-8 py-[80px] font-semibold text-base text-pine lg:grid-cols-[260px_minmax(0,1fr)] xl:grid-cols-[310px_minmax(0,1fr)] min-[1025px]:flex-nowrap">
-      <aside className="rounded-[30px] bg-pine p-7 text-ivory lg:min-h-[560px]">
+      <aside className="rounded-[30px] bg-pine p-7 text-ivory lg:min-h-[540px]">
         {user ? (
           <>
             <span className="grid size-14 place-items-center overflow-hidden rounded-full bg-berry font-bold text-white">

@@ -205,7 +205,7 @@ export function DreamForm({
           <div className="flex flex-wrap items-center gap-4">
             <DreamPhoto src={photo} className="h-28 w-40 rounded-2xl" />
             <label className="grid min-w-0 gap-2 text-label">
-              Фото мрії (JPEG або PNG, до 5 МБ)
+              Фото мрії • необов’язково (JPEG або PNG, до 5 МБ)
               <input
                 type="file"
                 className="max-w-full file:cursor-pointer file:rounded-xl file:bg-ivory file:p-3"

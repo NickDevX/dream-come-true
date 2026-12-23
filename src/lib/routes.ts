@@ -14,9 +14,7 @@ export const routes = {
   saved: "/account/saved",
   myDreams,
   editDream: (id: number) => `${submitDream}?id=${id}`,
-  identityPending: "/account/verify/pending",
   help: "/account/help",
-  verifyIdentity: "/account/verify",
   dreamLimit: `${submitDream}?preview=limit`,
   signin: "/signin",
   signup: "/signup",
@@ -33,6 +31,7 @@ export const apiRoutes = {
   dream: (id: number, action?: "publish" | "save" | "edit") =>
     `/dreams/${id}/${action ? `${action}/` : ""}`,
   csrf: "/auth/csrf/",
+  branches: "/delivery/branches/",
   profileChoices: "/auth/profile/choices/",
   me: "/auth/me/",
   resetPassword: "/auth/password/reset/",

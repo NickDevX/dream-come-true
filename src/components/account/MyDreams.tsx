@@ -2,6 +2,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { DreamPhoto } from "@/components/dreams/DreamCard";
+import { FundraisingProgress } from "@/components/dreams/FundraisingProgress";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { useDreamPages } from "@/hooks/useDreams";
 import { apiClient } from "@/lib/apiClient";
@@ -60,24 +61,8 @@ export function MyDreams() {
             <div className="min-w-0 break-words">
               <h2 className="text-h3">{d.title || "Без назви"}</h2>
               {d.fundraising ? (
-                <div className="my-2 text-label">
-                  <p>
-                    Зібрано {money(d.fundraising.total_collected)} із{" "}
-                    {money(d.fundraising.goal)}
-                  </p>
-                  <progress
-                    aria-label="Прогрес збору"
-                    className="w-full accent-berry"
-                    max={100}
-                    value={Number(d.fundraising.progress_percentage)}
-                  />
-                  <p>
-                    {d.fundraising.is_completed
-                      ? "Цілі досягнуто"
-                      : d.fundraising.is_closed
-                        ? "Банку закрито"
-                        : `Залишилось зібрати ${money(d.fundraising.remaining_amount)}`}
-                  </p>
+                <div className="my-3">
+                  <FundraisingProgress jar={d.fundraising} />
                 </div>
               ) : (
                 d.budget && <p className="my-2">{money(d.budget)}</p>
@@ -101,7 +86,9 @@ export function MyDreams() {
                 </p>
               )}
               <span className="inline-flex rounded-full bg-honey/30 px-4 py-2 text-label">
-                {statuses[d.status]}
+                {d.status === "published" && d.fundraising?.is_completed
+                  ? "Збір завершено"
+                  : statuses[d.status]}
               </span>
             </div>
             <div className="flex flex-wrap items-center gap-2 sm:col-span-2 xl:col-span-1 xl:flex-col">

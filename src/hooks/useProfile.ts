@@ -29,11 +29,11 @@ export function useProfile() {
   const session = useSession();
   const generation = useAuthStore((state) => state.generation);
 
-  return useQuery({
+  return useQuery<Profile>({
     queryKey: ["me", generation],
     enabled: Boolean(session),
     gcTime: 0,
-    staleTime: 30000,
+    staleTime: (query) => (query.state.data?.canSubmitWish ? 30000 : 0),
     retry: false,
     queryFn: ({ signal }) =>
       apiClient<Profile>(apiRoutes.me, { signal, cache: "no-store" }),

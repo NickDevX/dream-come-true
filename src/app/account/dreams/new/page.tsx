@@ -3,6 +3,10 @@
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense } from "react";
+import {
+  formValues,
+  profileProgress,
+} from "@/app/account/profile/profile-form";
 import { AccountPreview } from "@/components/account/AccountPreview";
 import { DreamForm } from "@/components/account/DreamForm";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -50,33 +54,43 @@ function Submission() {
       </div>
     );
   if (!profile) return <output>Перевіряємо профіль…</output>;
-  if (!profile.isComplete || !profile.canSubmitWish)
+  if (!profile.canSubmitWish) {
+    const { missing } = profileProgress(
+      formValues(profile),
+      profile.novaPostBranchId,
+    );
     return (
       <section>
         <h1 className="text-h2 tracking-tight sm:text-h1">
-          {profile.isComplete
+          {!missing.length
             ? "Подання тимчасово недоступне"
             : "Профіль не заповнено"}
         </h1>
         <div className="mt-8 grid justify-items-start gap-8 rounded-[30px] bg-white p-6 sm:mt-14 sm:p-10">
           <p className="text-berry text-script">Dream Come True</p>
           <p className="font-bold text-xl">
-            {profile.isComplete
-              ? "Зараз ви не можете подати нову мрію. Перевірте дані профілю."
-              : "Щоб подати мрію, заповніть обов’язкові поля профілю та збережіть зміни."}
+            {!missing.length
+              ? "Усі обов’язкові поля заповнено, але сервер ще не дозволив подання мрії."
+              : `Заповніть ${missing.map((label) => `«${label}»`).join(", ")} та збережіть профіль.`}
           </p>
-          <Link href={routes.profile} className={buttonVariants()}>
-            {profile.isComplete ? "До профілю" : "Доповнити профіль"}
-          </Link>
-          <Link
-            className={buttonVariants({ variant: "outline" })}
-            href={routes.dreams}
-          >
-            Переглянути мрії
-          </Link>
+          <div className="grid w-full max-w-[300px] gap-3 [&>*]:px-3">
+            <Link href={routes.profile} className={buttonVariants()}>
+              {!missing.length ? "До профілю" : "Доповнити профіль"}
+            </Link>
+            <Button variant="outline" onClick={() => refetch()}>
+              Перевірити ще раз
+            </Button>
+            <Link
+              className={buttonVariants({ variant: "outline" })}
+              href={routes.catalog}
+            >
+              Переглянути мрії
+            </Link>
+          </div>
         </div>
       </section>
     );
+  }
   if (id !== null) {
     if (!valid) return <p>Некоректний номер мрії.</p>;
     if (edit.error)

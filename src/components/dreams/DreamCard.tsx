@@ -5,13 +5,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { useDreamPages } from "@/hooks/useDreams";
-import {
-  categories,
-  type Dream,
-  dreamError,
-  money,
-  person,
-} from "@/lib/dreams";
+import { type Dream, dreamError, money, person } from "@/lib/dreams";
 import { apiRoutes, routes } from "@/lib/routes";
 import { cn } from "@/lib/utils";
 import { FundraisingProgress } from "./FundraisingProgress";
@@ -100,14 +94,14 @@ const placeholderDreams: Dream[] = [
 function PlaceholderDreamCard({ dream }: { dream: Dream }) {
   const { title, description, budget, image, fundraising } = dream;
   return (
-    <article className="relative flex min-w-0 flex-col break-words">
-      <div className="rounded-3xl">
-        <DreamPhoto src={image} className="aspect-[420/230] rounded-3xl" />
+    <article className="relative flex min-w-0 flex-col overflow-hidden break-words rounded-3xl bg-white pb-6">
+      <div>
+        <DreamPhoto src={image} className="aspect-[420/230] rounded-t-3xl" />
         <span className="absolute top-5 left-4 rounded-full bg-honey px-5 py-2 text-label">
           {dream.fulfillment_method === "monobank" ? "Банка mono" : "Подарунок"}
         </span>
       </div>
-      <div className="flex flex-1 flex-col px-5 pt-5 md:min-h-[252px]">
+      <div className="flex flex-1 flex-col px-6 pt-5 md:min-h-[252px]">
         <p className="text-berry text-caption">{person(dream)}</p>
         <h3 className="mt-3.5 line-clamp-2">{title}</h3>
         <p className="my-4 line-clamp-3 leading-[1.4]">{description}</p>
@@ -130,23 +124,42 @@ function PlaceholderDreamCard({ dream }: { dream: Dream }) {
   );
 }
 
+const filterCategories = [
+  ["", "Усі"],
+  ["child", "Діти"],
+  ["idp", "ВПО"],
+  ["elderly", "Люди поважного віку"],
+] as const;
+
+function foundLabel(count: number) {
+  const mod10 = count % 10;
+  const mod100 = count % 100;
+  const word =
+    mod10 === 1 && mod100 !== 11
+      ? "мрію"
+      : mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)
+        ? "мрії"
+        : "мрій";
+  return `Знайдено ${count} ${word}`;
+}
+
 export function DreamCard({ dream }: { dream: Dream }) {
   const { id, title, description, budget, image, fundraising } = dream;
   const href = routes.dream(id);
   return (
-    <article className="relative flex min-w-0 flex-col break-words">
+    <article className="relative flex min-w-0 flex-col overflow-hidden break-words rounded-3xl bg-white pb-6">
       <Link
         href={href}
         aria-label={title}
-        className="rounded-3xl focus-visible:ring-2 focus-visible:ring-honey"
+        className="focus-visible:ring-2 focus-visible:ring-honey"
       >
-        <DreamPhoto src={image} className="aspect-[420/230] rounded-3xl" />
+        <DreamPhoto src={image} className="aspect-[420/230] rounded-t-3xl" />
         <span className="absolute top-5 left-4 rounded-full bg-honey px-5 py-2 text-label">
           {dream.fulfillment_method === "monobank" ? "Банка mono" : "Подарунок"}
         </span>
       </Link>
       <SaveDream dream={dream} compact />
-      <div className="flex flex-1 flex-col px-5 pt-5 md:min-h-[252px]">
+      <div className="flex flex-1 flex-col px-6 pt-5 md:min-h-[252px]">
         <p className="text-berry text-caption">{person(dream)}</p>
         <h3 className="mt-3.5 line-clamp-2">
           <Link href={href} className="hover:underline">
@@ -174,7 +187,35 @@ export function DreamCard({ dream }: { dream: Dream }) {
   );
 }
 export function DreamGrid({ featured = false }: { featured?: boolean }) {
-  const [filters, setFilters] = useState("");
+  const [search, setSearch] = useState("");
+  const [minPrice, setMinPrice] = useState("");
+  const [maxPrice, setMaxPrice] = useState("");
+  const [category, setCategory] = useState("");
+  const [applied, setApplied] = useState({
+    search: "",
+    min_price: "",
+    max_price: "",
+    category: "",
+  });
+
+  const buildParams = (values: typeof applied) => {
+    const params = new URLSearchParams();
+    for (const [key, value] of Object.entries(values)) {
+      if (value.trim()) params.set(key, value.trim());
+    }
+    return params.toString();
+  };
+
+  const filters = buildParams(applied);
+  const hasFilters = Boolean(filters);
+  const resetAll = () => {
+    setSearch("");
+    setMinPrice("");
+    setMaxPrice("");
+    setCategory("");
+    setApplied({ search: "", min_price: "", max_price: "", category: "" });
+  };
+
   const query = useDreamPages<Dream>(
     featured
       ? `${apiRoutes.dreams}?quantity=12`
@@ -186,84 +227,159 @@ export function DreamGrid({ featured = false }: { featured?: boolean }) {
     <>
       {!featured && (
         <form
-          className="mt-6 flex flex-wrap gap-3"
+          className="mt-8 rounded-[28px] bg-white p-6 sm:p-7"
           onSubmit={(event) => {
             event.preventDefault();
-            const params = new URLSearchParams();
-            for (const [key, value] of new FormData(event.currentTarget)) {
-              if (typeof value === "string" && value.trim())
-                params.set(key, value.trim());
-            }
-            setFilters(params.toString());
+            setApplied({
+              search,
+              min_price: minPrice,
+              max_price: maxPrice,
+              category,
+            });
           }}
-          onReset={() => setFilters("")}
+          onReset={(event) => {
+            event.preventDefault();
+            resetAll();
+          }}
         >
-          <input
-            name="search"
-            aria-label="Пошук мрій"
-            maxLength={150}
-            placeholder="Пошук мрій"
-            className="min-w-0 flex-1 rounded-xl border border-pine px-4 py-3"
-          />
-          <select
-            name="category"
-            aria-label="Категорія"
-            className="max-w-full rounded-xl border border-pine px-4 py-3"
-          >
-            <option value="">Усі категорії</option>
-            {Object.entries(categories).map(([key, label]) => (
-              <option key={key} value={key}>
-                {label}
-              </option>
-            ))}
-          </select>
-          <select
-            name="fulfillment_method"
-            aria-label="Спосіб допомоги"
-            className="rounded-xl border border-pine px-4 py-3"
-          >
-            <option value="">Усі способи</option>
-            <option value="delivery">Подарунок</option>
-            <option value="monobank">Банка mono</option>
-          </select>
-          {[
-            ["min_price", "Від, ₴"],
-            ["max_price", "До, ₴"],
-          ].map(([name, label]) => (
-            <input
-              key={name}
-              name={name}
-              type="number"
-              aria-label={label}
-              placeholder={label}
-              min="0"
-              max="99999999.99"
-              step="0.01"
-              className="w-28 rounded-xl border border-pine px-3 py-3"
-            />
-          ))}
-          <Button type="submit">Знайти</Button>
-          <Button type="reset" variant="outline">
-            Скинути
-          </Button>
+          <div className="flex flex-wrap items-end gap-4">
+            <label className="grid min-w-[220px] flex-1 gap-2 font-bold text-label">
+              Пошук за назвою
+              <input
+                name="search"
+                maxLength={150}
+                value={search}
+                onChange={(event) => setSearch(event.target.value)}
+                placeholder="Наприклад, акварелі"
+                className={cn(
+                  "h-[54px] w-full min-w-0 rounded-[14px] border bg-white px-4 font-normal text-pine outline-none transition-shadow placeholder:text-pine/50 focus:ring-2 focus:ring-honey",
+                  search.trim() ? "border-[#536b62]" : "border-[#c5d0c7]",
+                )}
+              />
+            </label>
+            <label className="grid w-full gap-2 font-bold text-label sm:w-[186px]">
+              Бюджет від, ₴
+              <input
+                name="min_price"
+                type="number"
+                value={minPrice}
+                onChange={(event) => setMinPrice(event.target.value)}
+                placeholder="0"
+                min="0"
+                max="99999999.99"
+                step="0.01"
+                className={cn(
+                  "h-[54px] w-full rounded-[14px] border bg-white px-4 font-normal text-pine outline-none transition-shadow placeholder:text-pine/50 focus:ring-2 focus:ring-honey",
+                  minPrice.trim() ? "border-[#536b62]" : "border-[#c5d0c7]",
+                )}
+              />
+            </label>
+            <label className="grid w-full gap-2 font-bold text-label sm:w-[196px]">
+              Бюджет до, ₴
+              <input
+                name="max_price"
+                type="number"
+                value={maxPrice}
+                onChange={(event) => setMaxPrice(event.target.value)}
+                placeholder="Будь-яка сума"
+                min="0"
+                max="99999999.99"
+                step="0.01"
+                className={cn(
+                  "h-[54px] w-full rounded-[14px] border bg-white px-4 font-normal text-pine outline-none transition-shadow placeholder:text-pine/50 focus:ring-2 focus:ring-honey",
+                  maxPrice.trim() ? "border-[#536b62]" : "border-[#c5d0c7]",
+                )}
+              />
+            </label>
+            <Button type="submit" className="px-7 sm:min-w-[218px]">
+              Показати мрії
+            </Button>
+            <button
+              type="reset"
+              className={cn(
+                "h-[54px] px-3 font-bold text-label transition-colors hover:underline",
+                hasFilters ? "text-berry" : "text-[#536b62]",
+              )}
+            >
+              Скинути
+            </button>
+          </div>
+          <div className="mt-6 flex flex-wrap items-center gap-2.5">
+            <span className="mr-4 font-bold text-label text-pine">
+              Для кого
+            </span>
+            {filterCategories.map(([value, label]) => {
+              const active = category === value;
+              return (
+                <button
+                  key={value || "all"}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => {
+                    setCategory(value);
+                    setApplied((prev) => ({ ...prev, category: value }));
+                  }}
+                  className={cn(
+                    "h-[46px] rounded-full px-7 font-bold text-label transition-colors",
+                    active
+                      ? "bg-pine text-white"
+                      : "bg-ivory text-pine hover:bg-[#e5e8dc]",
+                  )}
+                >
+                  {label}
+                </button>
+              );
+            })}
+          </div>
         </form>
       )}
-      <DreamResults query={query} featured={featured} filtered={!!filters} />
+      <DreamResults
+        query={query}
+        featured={featured}
+        filtered={hasFilters}
+        onReset={resetAll}
+      />
     </>
   );
 }
+function DreamCardSkeleton() {
+  return (
+    <div
+      aria-hidden
+      className="flex min-w-0 animate-pulse flex-col overflow-hidden rounded-3xl bg-white pb-6"
+    >
+      <div className="aspect-[420/230] w-full rounded-t-3xl bg-pine/10" />
+      <div className="flex flex-1 flex-col px-6 pt-5 md:min-h-[252px]">
+        <div className="h-3.5 w-32 rounded-full bg-pine/10" />
+        <div className="mt-4 h-6 w-3/4 rounded-full bg-pine/10" />
+        <div className="mt-5 space-y-2">
+          <div className="h-4 w-full rounded-full bg-pine/10" />
+          <div className="h-4 w-5/6 rounded-full bg-pine/10" />
+        </div>
+        <div className="mt-auto flex items-center justify-between gap-2 pt-6">
+          <div className="h-6 w-20 rounded-full bg-pine/10" />
+          <div className="h-[46px] w-32 rounded-full bg-pine/10" />
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export function DreamResults({
   query,
   featured = false,
   filtered = false,
   saved = false,
+  onReset,
 }: {
   query: ReturnType<typeof useDreamPages<Dream>>;
   featured?: boolean;
   filtered?: boolean;
   saved?: boolean;
+  onReset?: () => void;
 }) {
   const all = query.data?.pages.flatMap((page) => page.results) ?? [];
+  const totalCount = query.data?.pages[0]?.count ?? all.length;
   const items = featured
     ? all
         .filter(
@@ -282,14 +398,39 @@ export function DreamResults({
   }, [needsMore, isFetching, fetchNextPage]);
 
   if (query.isPending || (needsMore && !items.length))
-    return <output className="mt-8 block">Завантажуємо мрії…</output>;
+    return (
+      <output aria-label="Завантажуємо мрії" className="mt-10 block space-y-8">
+        {!featured && !saved && (
+          <div className="h-7 w-36 animate-pulse rounded-full bg-pine/10" />
+        )}
+        <div
+          className={cn(
+            "grid gap-6",
+            saved ? "lg:grid-cols-2" : "md:grid-cols-3 md:gap-4",
+          )}
+        >
+          {(saved ? [1, 2] : [1, 2, 3]).map((n) => (
+            <DreamCardSkeleton key={n} />
+          ))}
+        </div>
+      </output>
+    );
   return (
-    <div className="mt-8 space-y-6">
+    <div className="mt-10 space-y-8">
+      {!featured && !saved && (
+        <h2 className="text-h3">
+          {items.length === 0 && !query.isError
+            ? "Немає результатів"
+            : filtered
+              ? foundLabel(totalCount)
+              : "Усі мрії"}
+        </h2>
+      )}
       {items.length ? (
         <div
           className={cn(
-            "grid gap-8",
-            saved ? "lg:grid-cols-2" : "md:grid-cols-3 md:gap-2.5",
+            "grid gap-6",
+            saved ? "lg:grid-cols-2" : "md:grid-cols-3 md:gap-4",
           )}
         >
           {items.map((d) => (
@@ -304,23 +445,37 @@ export function DreamResults({
         </div>
       ) : (
         !query.isError && (
-          <div className="space-y-4 rounded-3xl bg-ivory p-6">
-            <output>
-              {saved
-                ? "Поки що список порожній. Натисніть сердечко на картці мрії."
-                : filtered
-                  ? "За цими умовами мрій не знайдено. Спробуйте змінити фільтри."
-                  : "Зараз немає опублікованих мрій. Нові мрії з’являться тут після публікації."}
-            </output>
-            {!saved && !filtered && (
+          <div className="grid justify-items-center rounded-[28px] bg-white px-6 py-16 text-center">
+            <p className="font-bold font-script text-[36px] text-berry leading-[1.2]">
+              Пошукаємо ще?
+            </p>
+            <h3 className="mt-4 text-h2 text-pine">Таких мрій поки немає</h3>
+            <p className="mt-3 text-body text-pine">
+              {filtered
+                ? "Змініть назву або розширте діапазон бюджету."
+                : saved
+                  ? "Натисніть сердечко на картці мрії, щоб додати її сюди."
+                  : "Нові мрії з’являться тут після публікації."}
+            </p>
+            {filtered && onReset ? (
               <Button
-                variant="outline"
-                className="block"
-                disabled={query.isFetching}
-                onClick={() => query.refetch()}
+                variant="secondary"
+                className="mt-8 px-12"
+                onClick={onReset}
               >
-                {query.isFetching ? "Оновлюємо…" : "Оновити список"}
+                Скинути фільтри
               </Button>
+            ) : (
+              !saved && (
+                <Button
+                  variant="outline"
+                  className="mt-8"
+                  disabled={query.isFetching}
+                  onClick={() => query.refetch()}
+                >
+                  {query.isFetching ? "Оновлюємо…" : "Оновити список"}
+                </Button>
+              )
             )}
           </div>
         )
@@ -341,13 +496,16 @@ export function DreamResults({
         </p>
       )}
       {!featured && query.hasNextPage && !query.isError && (
-        <Button
-          variant="outline"
-          disabled={query.isFetching}
-          onClick={() => query.fetchNextPage()}
-        >
-          Показати ще
-        </Button>
+        <div className="flex justify-center pt-2">
+          <Button
+            variant="secondary"
+            className="px-14"
+            disabled={query.isFetching}
+            onClick={() => query.fetchNextPage()}
+          >
+            Показати ще
+          </Button>
+        </div>
       )}
     </div>
   );

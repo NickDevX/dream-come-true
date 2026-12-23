@@ -1,4 +1,5 @@
 import type { Profile } from "@/hooks/useProfile";
+import type { Branch } from "./branch";
 
 export const fields = [
   ["firstName", "Ім’я", "text"],
@@ -8,10 +9,34 @@ export const fields = [
   ["birthDate", "Дата народження", "date"],
   ["recipientCategory", "Категорія отримувача", "recipientCategories"],
   ["region", "Область • необов’язково", "regions"],
-  ["city", "Населений пункт • необов’язково", "text"],
-  ["novaPostBranchName", "Відділення Нової пошти (місто й номер)", "text"],
+  ["city", "Населений пункт", "text"],
+  ["branchNumber", "Номер відділення Нової пошти", "text"],
   ["bio", "Про себе • необов’язково", "textarea"],
 ] as const;
+
+const required = [
+  "firstName",
+  "lastName",
+  "phone",
+  "birthDate",
+  "recipientCategory",
+] as const;
+export function profileProgress(
+  values: Partial<Values>,
+  hasBranch?: boolean | number | null,
+) {
+  const missing = fields
+    .filter(
+      ([key]) => required.some((name) => name === key) && !values[key]?.trim(),
+    )
+    .map(([, label]): string => label);
+  if (!hasBranch) missing.push("Номер відділення Нової пошти");
+  const total = required.length + 1;
+  return {
+    percent: Math.round((100 * (total - missing.length)) / total),
+    missing,
+  };
+}
 
 type Field = (typeof fields)[number][0];
 export type Values = Record<Field, string>;
@@ -20,7 +45,12 @@ export type Choices = { regions: Choice[]; recipientCategories: Choice[] };
 
 export function formValues(profile: Profile): Values {
   return Object.fromEntries(
-    fields.map(([key]) => [key, String(profile[key] ?? "")]),
+    fields.map(([key]) => [
+      key,
+      key === "branchNumber"
+        ? (profile.novaPostBranchName?.match(/^№\s*(\d+)/)?.[1] ?? "")
+        : String(profile[key] ?? ""),
+    ]),
   ) as Values;
 }
 
@@ -28,10 +58,13 @@ export function profileBody(
   values: Values,
   dirty: Partial<Record<Field, boolean>>,
   avatar?: File | null,
+  branch?: Branch | null,
 ) {
-  const patch: Record<string, string | null> = {};
+  const patch: Record<string, string | number | null> = {};
+  if (branch !== undefined) patch.novaPostBranchId = branch?.id ?? null;
+  if (branch) patch.novaPostCityId = branch.cityId;
   for (const [key] of fields) {
-    if (key === "email" || !dirty[key]) continue;
+    if (key === "branchNumber" || key === "email" || !dirty[key]) continue;
     const value = values[key].trim();
     if (key === "birthDate") patch[key] = value || null;
     else patch[key] = value;

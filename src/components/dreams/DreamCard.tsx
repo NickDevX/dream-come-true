@@ -2,7 +2,7 @@
 import { Gift } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { useDreamPages } from "@/hooks/useDreams";
 import {
@@ -14,6 +14,7 @@ import {
 } from "@/lib/dreams";
 import { apiRoutes, routes } from "@/lib/routes";
 import { cn } from "@/lib/utils";
+import { FundraisingProgress } from "./FundraisingProgress";
 import { SaveDream } from "./SaveDream";
 
 export function DreamPhoto({
@@ -38,6 +39,97 @@ export function DreamPhoto({
     </div>
   );
 }
+const placeholderDreams: Dream[] = [
+  {
+    id: -1,
+    title: "Тепла зимова куртка",
+    description:
+      "Донька росте дуже швидко, і торішня куртка вже мала. Будемо вдячні за теплу річ на зиму.",
+    age: 8,
+    recipient_name: "Оленка",
+    recipient_category: "child",
+    budget: "2400",
+    image: null,
+    status: "published",
+    fulfillment_method: "delivery",
+    is_saved: false,
+    fundraising: null,
+  },
+  {
+    id: -2,
+    title: "Тонометр для дому",
+    description:
+      "Автоматичний тонометр для щоденного контролю тиску вдома, щоб не ходити щоразу до амбулаторії.",
+    age: 74,
+    recipient_name: "Ганна Іванівна",
+    recipient_category: "elderly",
+    budget: "1500",
+    image: null,
+    status: "published",
+    fulfillment_method: "monobank",
+    is_saved: false,
+    fundraising: {
+      goal: "1500",
+      total_collected: "900",
+      remaining_amount: "600",
+      progress_percentage: "60",
+      last_synced_at: null,
+      completed_at: null,
+      is_completed: false,
+      is_closed: false,
+      is_active: true,
+    },
+  },
+  {
+    id: -3,
+    title: "Набір теплої постільної білизни",
+    description:
+      "Після переїзду облаштовуємо нову кімнату — дуже потрібен теплий комплект для спокійного сну.",
+    age: null,
+    recipient_name: "Сім’я Коваленків",
+    recipient_category: "idp",
+    budget: "1800",
+    image: null,
+    status: "published",
+    fulfillment_method: "delivery",
+    is_saved: false,
+    fundraising: null,
+  },
+];
+
+function PlaceholderDreamCard({ dream }: { dream: Dream }) {
+  const { title, description, budget, image, fundraising } = dream;
+  return (
+    <article className="relative flex min-w-0 flex-col break-words">
+      <div className="rounded-3xl">
+        <DreamPhoto src={image} className="aspect-[420/230] rounded-3xl" />
+        <span className="absolute top-5 left-4 rounded-full bg-honey px-5 py-2 text-label">
+          {dream.fulfillment_method === "monobank" ? "Банка mono" : "Подарунок"}
+        </span>
+      </div>
+      <div className="flex flex-1 flex-col px-5 pt-5 md:min-h-[252px]">
+        <p className="text-berry text-caption">{person(dream)}</p>
+        <h3 className="mt-3.5 line-clamp-2">{title}</h3>
+        <p className="my-4 line-clamp-3 leading-[1.4]">{description}</p>
+        {fundraising && (
+          <div className="mb-5">
+            <FundraisingProgress jar={fundraising} compact />
+          </div>
+        )}
+        <div className="mt-auto flex flex-wrap items-center justify-between gap-2">
+          {!fundraising && <strong className="text-h3">{money(budget)}</strong>}
+          <Link
+            href={routes.catalog}
+            className={buttonVariants({ variant: "secondary" })}
+          >
+            До мрій →
+          </Link>
+        </div>
+      </div>
+    </article>
+  );
+}
+
 export function DreamCard({ dream }: { dream: Dream }) {
   const { id, title, description, budget, image, fundraising } = dream;
   const href = routes.dream(id);
@@ -63,13 +155,12 @@ export function DreamCard({ dream }: { dream: Dream }) {
         </h3>
         <p className="my-4 line-clamp-3 leading-[1.4]">{description}</p>
         {fundraising && (
-          <p className="mb-3 text-caption">
-            Зібрано {money(fundraising.total_collected)} ·{" "}
-            {Number(fundraising.progress_percentage)}%
-          </p>
+          <div className="mb-5">
+            <FundraisingProgress jar={fundraising} compact />
+          </div>
         )}
         <div className="mt-auto flex flex-wrap items-center justify-between gap-2">
-          <strong className="text-h3">{money(budget)}</strong>
+          {!fundraising && <strong className="text-h3">{money(budget)}</strong>}
           <Link
             href={href}
             aria-label={`До мрії — ${title}`}
@@ -86,7 +177,7 @@ export function DreamGrid({ featured = false }: { featured?: boolean }) {
   const [filters, setFilters] = useState("");
   const query = useDreamPages<Dream>(
     featured
-      ? `${apiRoutes.dreams}?quantity=3`
+      ? `${apiRoutes.dreams}?quantity=12`
       : filters
         ? `${apiRoutes.dreams}?${filters}`
         : apiRoutes.dreams,
@@ -157,25 +248,44 @@ export function DreamGrid({ featured = false }: { featured?: boolean }) {
           </Button>
         </form>
       )}
-      <DreamResults query={query} featured={featured} />
+      <DreamResults query={query} featured={featured} filtered={!!filters} />
     </>
   );
 }
 export function DreamResults({
   query,
   featured = false,
+  filtered = false,
   saved = false,
 }: {
   query: ReturnType<typeof useDreamPages<Dream>>;
   featured?: boolean;
+  filtered?: boolean;
   saved?: boolean;
 }) {
-  const items = query.data?.pages.flatMap((page) => page.results);
-  if (query.isPending)
+  const all = query.data?.pages.flatMap((page) => page.results) ?? [];
+  const items = featured
+    ? all
+        .filter(
+          (dream) =>
+            dream.status === "published" &&
+            (dream.fulfillment_method === "delivery" ||
+              dream.fundraising?.is_active),
+        )
+        .slice(0, 3)
+    : all;
+
+  const { fetchNextPage, isFetching, hasNextPage, isError } = query;
+  const needsMore = featured && items.length < 3 && hasNextPage && !isError;
+  useEffect(() => {
+    if (needsMore && !isFetching) void fetchNextPage();
+  }, [needsMore, isFetching, fetchNextPage]);
+
+  if (query.isPending || (needsMore && !items.length))
     return <output className="mt-8 block">Завантажуємо мрії…</output>;
   return (
     <div className="mt-8 space-y-6">
-      {items?.length ? (
+      {items.length ? (
         <div
           className={cn(
             "grid gap-8",
@@ -186,13 +296,33 @@ export function DreamResults({
             <DreamCard key={d.id} dream={d} />
           ))}
         </div>
+      ) : featured ? (
+        <div className="grid gap-8 md:grid-cols-3 md:gap-2.5">
+          {placeholderDreams.map((d) => (
+            <PlaceholderDreamCard key={d.id} dream={d} />
+          ))}
+        </div>
       ) : (
         !query.isError && (
-          <p>
-            {saved
-              ? "Поки що список порожній. Натисніть сердечко на картці мрії."
-              : "Мрій поки не знайдено."}
-          </p>
+          <div className="space-y-4 rounded-3xl bg-ivory p-6">
+            <output>
+              {saved
+                ? "Поки що список порожній. Натисніть сердечко на картці мрії."
+                : filtered
+                  ? "За цими умовами мрій не знайдено. Спробуйте змінити фільтри."
+                  : "Зараз немає опублікованих мрій. Нові мрії з’являться тут після публікації."}
+            </output>
+            {!saved && !filtered && (
+              <Button
+                variant="outline"
+                className="block"
+                disabled={query.isFetching}
+                onClick={() => query.refetch()}
+              >
+                {query.isFetching ? "Оновлюємо…" : "Оновити список"}
+              </Button>
+            )}
+          </div>
         )
       )}
       {query.isError && (

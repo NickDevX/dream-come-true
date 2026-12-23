@@ -3,9 +3,11 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { Suspense } from "react";
 import { DreamPhoto } from "@/components/dreams/DreamCard";
+import { FundraisingProgress } from "@/components/dreams/FundraisingProgress";
 import { SaveDream } from "@/components/dreams/SaveDream";
 import { buttonVariants } from "@/components/ui/button";
 import { useDream } from "@/hooks/useDreams";
+import { ApiError } from "@/lib/apiClient";
 import { type Detail, dreamError, money, person } from "@/lib/dreams";
 import { apiRoutes, routes } from "@/lib/routes";
 
@@ -18,7 +20,7 @@ function DreamDetails() {
     refetch,
   } = useDream<Detail>(valid ? apiRoutes.dream(Number(id)) : "");
   if (!valid) return <p>Мрію не знайдено.</p>;
-  if (error)
+  if (error && (!d || (error instanceof ApiError && error.status === 404)))
     return (
       <p role="alert">
         {dreamError(error)}{" "}
@@ -39,18 +41,29 @@ function DreamDetails() {
         <p className="text-berry text-label">{person(d)}</p>
         <h1 className="text-h2 sm:text-h1">{d.title}</h1>
         <p className="whitespace-pre-line">{d.description}</p>
-        <strong className="text-h3">
-          {money(d.budget)} · {mono ? "Банка mono" : "Подарунок"}
-        </strong>
-        {d.fundraising && (
-          <p>
-            Зібрано {money(d.fundraising.total_collected)} ·{" "}
-            {Number(d.fundraising.progress_percentage)}%
+        {error && (
+          <p role="alert">
+            Не вдалося оновити дані мрії.{" "}
+            <button
+              className="underline"
+              type="button"
+              onClick={() => refetch()}
+            >
+              Повторити
+            </button>
           </p>
         )}
-        {mono && d.fundraising && !d.fundraising.is_active ? (
-          <p>Збір завершено</p>
+        {d.fundraising ? (
+          <FundraisingProgress jar={d.fundraising} />
         ) : (
+          <strong className="text-h3">
+            {money(d.budget)} · {mono ? "Дані збору недоступні" : "Подарунок"}
+          </strong>
+        )}
+        {(!mono ||
+          (d.fundraising?.is_active &&
+            !d.fundraising.is_completed &&
+            !d.fundraising.is_closed)) &&
           /^https?:\/\//i.test(url) && (
             <a
               href={url}
@@ -60,8 +73,7 @@ function DreamDetails() {
             >
               {mono ? "Перейти до банки" : "Переглянути товар"} ↗
             </a>
-          )
-        )}
+          )}
         <SaveDream dream={d} />
       </div>
     </article>

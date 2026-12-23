@@ -8,26 +8,34 @@ import { useEffect, useRef, useState } from "react";
 import { useForm, useWatch } from "react-hook-form";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { type Profile, useProfile } from "@/hooks/useProfile";
 import { ApiError, apiClient } from "@/lib/apiClient";
 import { apiRoutes, routes } from "@/lib/routes";
 import { useAuthStore } from "@/lib/useAuthStore";
+import { SuggestionDropdown, useDebouncedValue } from "./autocomplete-input";
+import {
+  type Branch,
+  normalizeCity,
+  resolveBranch,
+  searchBranches,
+  uniqueCities,
+} from "./branch";
+import { matchLocalCities } from "./cities";
 import {
   type Choices,
   fields,
   formValues,
   profileBody,
+  profileProgress,
   type Values,
 } from "./profile-form";
-
-const required = [
-  "firstName",
-  "lastName",
-  "phone",
-  "birthDate",
-  "recipientCategory",
-  "novaPostBranchName",
-] as const;
 
 export default function ProfilePage() {
   const { data } = useProfile();
@@ -43,12 +51,17 @@ function ProfileForm({ user }: { user: Profile }) {
       apiClient<Choices>(apiRoutes.profileChoices, { signal }),
     staleTime: Infinity,
   });
+  const [selectedBranch, setSelectedBranch] = useState<Branch>();
+  const [openField, setOpenField] = useState<"city" | "branchNumber" | null>(
+    null,
+  );
   const [avatar, setAvatar] = useState<File | null>();
   const [preview, setPreview] = useState("");
   const [notice, setNotice] = useState("");
   const upload = useRef<HTMLInputElement>(null);
   const {
     register,
+    setValue,
     control,
     handleSubmit,
     reset,
@@ -59,8 +72,98 @@ function ProfileForm({ user }: { user: Profile }) {
     defaultValues: formValues(user),
   });
   const values = useWatch({ control });
-  const filled = required.filter((key) => values[key]?.trim()).length;
-  const percent = Math.round((100 * filled) / required.length);
+  const cityText = values.city?.trim() ?? "";
+  const branchText = values.branchNumber?.trim() ?? "";
+  const cityQuery = useDebouncedValue(cityText);
+  const branchQuery = useDebouncedValue(
+    [cityText, branchText].filter(Boolean).join(" "),
+  );
+  const cityResults = useQuery({
+    queryKey: ["city-suggestions", cityQuery],
+    enabled: openField === "city" && cityQuery.length >= 2,
+    staleTime: 60_000,
+    retry: false,
+    queryFn: ({ signal }) => searchBranches(cityQuery, signal),
+  });
+  const branchResults = useQuery({
+    queryKey: ["branch-suggestions", branchQuery],
+    enabled: openField === "branchNumber" && branchQuery.length >= 2,
+    staleTime: 60_000,
+    retry: false,
+    queryFn: ({ signal }) => searchBranches(branchQuery, signal),
+  });
+  const regionOptions =
+    choices.data?.regions.filter(({ value }) => value !== "kyiv") ?? [];
+  const selectedRegionLabel =
+    regionOptions.find(({ value }) => value === values.region)?.label ?? "";
+  const matchesSelectedRegion = (region?: string) => {
+    if (!selectedRegionLabel) return true;
+    if (!region) return false;
+    return normalizeCity(region) === normalizeCity(selectedRegionLabel);
+  };
+  const findRegionValue = (regionLabel?: string) => {
+    if (!regionLabel) return "";
+    const normalized = normalizeCity(regionLabel);
+    return (
+      regionOptions.find(({ label }) => normalizeCity(label) === normalized)
+        ?.value ?? ""
+    );
+  };
+  const citySuggestions = (() => {
+    const seen = new Set<string>();
+    const combined: Array<{
+      key: string;
+      city: string;
+      region: string;
+      regionValue?: string;
+    }> = [];
+    for (const item of matchLocalCities(cityText, values.region)) {
+      const id = normalizeCity(item.city);
+      if (seen.has(id)) continue;
+      seen.add(id);
+      combined.push({
+        key: `local-${id}`,
+        city: item.city,
+        region: item.region,
+        regionValue: item.regionValue,
+      });
+    }
+    for (const item of uniqueCities(cityResults.data ?? [])) {
+      if (!matchesSelectedRegion(item.region)) continue;
+      const id = normalizeCity(item.city);
+      if (seen.has(id)) continue;
+      seen.add(id);
+      combined.push({
+        key: `api-${item.cityId}`,
+        city: item.city,
+        region: item.region,
+      });
+    }
+    return values.region ? combined : combined.slice(0, 30);
+  })();
+  const branchSuggestions = (() => {
+    const items = (branchResults.data ?? []).filter((item) =>
+      matchesSelectedRegion(item.region),
+    );
+    if (!cityText) return items;
+    const normalized = normalizeCity(cityText);
+    const sameCity = items.filter(
+      (item) => normalizeCity(item.city) === normalized,
+    );
+    return sameCity.length > 0 ? sameCity : items;
+  })();
+  const branchChanged =
+    Boolean(dirtyFields.branchNumber) ||
+    Boolean(dirtyFields.city && values.branchNumber?.trim());
+  const { percent, missing } = profileProgress(
+    values,
+    branchChanged
+      ? Boolean(values.branchNumber?.trim() && values.city?.trim())
+      : user.novaPostBranchId,
+  );
+  const hasChanges = isDirty || avatar !== undefined;
+  const activeBranchLabel =
+    selectedBranch?.label || (!branchChanged ? user.novaPostBranchName : "");
 
   useEffect(() => {
     if (!avatar) return;
@@ -71,38 +174,68 @@ function ProfileForm({ user }: { user: Profile }) {
   const photo = avatar === undefined ? user.avatar : avatar && preview;
 
   const save = useMutation({
-    mutationFn: (data: Values) =>
-      apiClient<Profile>(apiRoutes.me, {
+    mutationFn: async (data: Values) => {
+      let branch: Branch | null | undefined;
+      const branchNumber = data.branchNumber.trim();
+      if (dirtyFields.branchNumber || (dirtyFields.city && branchNumber)) {
+        if (!branchNumber) {
+          branch = null;
+        } else if (
+          selectedBranch &&
+          selectedBranch.number === branchNumber &&
+          normalizeCity(selectedBranch.city) === normalizeCity(data.city)
+        ) {
+          branch = selectedBranch;
+        } else {
+          branch = await resolveBranch(data.city, branchNumber);
+          if (!branch) throw new Error("branch");
+        }
+        if (branch && !matchesSelectedRegion(branch.region)) {
+          throw new Error("region-mismatch");
+        }
+      }
+      return apiClient<Profile>(apiRoutes.me, {
         method: "PATCH",
-        body: profileBody(data, dirtyFields, avatar),
-      }),
-    onSuccess: async (profile, data) => {
+        body: profileBody(data, dirtyFields, avatar, branch),
+      });
+    },
+    onSuccess: async (profile) => {
       const queryKey = ["me", generation];
       await client.cancelQueries({ queryKey });
       if (useAuthStore.getState().generation !== generation) return;
       client.setQueryData(queryKey, profile);
       if (profile.firstName !== user.firstName)
         void client.invalidateQueries({ queryKey: ["dreams", generation] });
-      if (
-        dirtyFields.novaPostBranchName &&
-        profile.novaPostBranchName !== data.novaPostBranchName.trim()
-      ) {
-        setError("novaPostBranchName", {
-          message:
-            "Сервер не зберіг відділення. Потрібне оновлення API профілю.",
-        });
-        setNotice("Перевірте відділення Нової пошти.");
-        return;
-      }
       reset(formValues(profile));
+      setSelectedBranch(undefined);
       setAvatar(undefined);
       setNotice("Зміни збережено.");
     },
     onError: (error) => {
+      if (error.message === "region-mismatch") {
+        setError("city", {
+          message: "Цей населений пункт не належить до обраної області.",
+        });
+        return;
+      }
+      if (error.message === "branch") {
+        setError("branchNumber", {
+          message:
+            "Не вдалося визначити відділення. Перевірте населений пункт і номер.",
+        });
+        return;
+      }
       if (error instanceof ApiError) {
         for (const [key] of fields) {
           const message = error.data[key];
           if (message) setError(key, { message: String(message) });
+        }
+        if (error.data.novaPostBranchId || error.data.novaPostCityId) {
+          setError("branchNumber", {
+            message:
+              "Відділення недоступне. Перевірте населений пункт і номер.",
+          });
+          return;
         }
         if (error.status === 503) {
           setNotice(
@@ -124,24 +257,58 @@ function ProfileForm({ user }: { user: Profile }) {
   return (
     <section className="min-w-0">
       <h1 className="text-h2 tracking-tight sm:text-h1">
-        {user.isComplete ? "Мій профіль" : "Доповніть профіль"}
+        {user.canSubmitWish ? "Мій профіль" : "Доповніть профіль"}
       </h1>
-      <p className="mt-8">
-        {!user.isComplete && "Потрібно лише для подання власної мрії · "}
-        Заповнено {percent}%
-      </p>
+      <p className="mt-8">Заповнено {percent}% обов’язкових полів</p>
       <progress
         aria-label="Заповнення профілю"
         max={100}
         value={percent}
         className="mt-6 block h-2 w-full overflow-hidden rounded-full accent-berry [&::-webkit-progress-bar]:bg-white [&::-webkit-progress-value]:bg-berry"
       />
+      {missing.length > 0 ? (
+        <p className="mt-4 text-label">
+          Для подання мрії заповніть{" "}
+          {missing.map((label) => `«${label}»`).join(", ")}.
+        </p>
+      ) : hasChanges ? (
+        <p className="mt-4 text-label">Збережіть зміни, щоб оновити профіль.</p>
+      ) : (
+        !user.canSubmitWish && (
+          <p className="mt-4 text-label">
+            Усі обов’язкові поля заповнено, але сервер ще не дозволив подання
+            мрії.
+          </p>
+        )
+      )}
       <form
         className="mt-10 rounded-[30px] bg-white p-5 sm:p-10"
         onChangeCapture={() => setNotice("")}
         onSubmit={handleSubmit((data) => {
           clearErrors();
           setNotice("");
+          for (const [key, message] of [
+            ["firstName", "Ім’я має містити щонайменше 2 літери."],
+            ["lastName", "Прізвище має містити щонайменше 2 літери."],
+          ] as const) {
+            const value = data[key].trim();
+            if (value && (value.match(/\p{L}/gu)?.length ?? 0) < 2) {
+              setError(key, { message }, { shouldFocus: true });
+              return;
+            }
+          }
+          if (
+            data.branchNumber.trim() &&
+            (dirtyFields.branchNumber || dirtyFields.city) &&
+            !data.city.trim()
+          ) {
+            setError(
+              "city",
+              { message: "Вкажіть населений пункт для цього відділення." },
+              { shouldFocus: true },
+            );
+            return;
+          }
           save.mutate(data);
         })}
       >
@@ -194,7 +361,7 @@ function ProfileForm({ user }: { user: Profile }) {
               variant="outline"
               onClick={() => upload.current?.click()}
             >
-              Змінити фото
+              {photo ? "Змінити фото" : "Додати фото (необов’язково)"}
             </Button>
             {photo && (
               <Button
@@ -225,10 +392,17 @@ function ProfileForm({ user }: { user: Profile }) {
             {fields.map(([name, label, type]) => {
               const props = {
                 id: name,
-                ...register(name),
                 "aria-invalid": Boolean(errors[name]),
                 "aria-describedby": errors[name] ? `${name}-error` : undefined,
               };
+              const options =
+                type === "regions"
+                  ? choices.data?.regions.filter(
+                      ({ value }) => value !== "kyiv",
+                    )
+                  : type === "recipientCategories"
+                    ? choices.data?.recipientCategories
+                    : undefined;
               return (
                 <label
                   htmlFor={name}
@@ -237,53 +411,199 @@ function ProfileForm({ user }: { user: Profile }) {
                 >
                   {label}
                   {type === "regions" || type === "recipientCategories" ? (
-                    <select
-                      {...props}
-                      disabled={!choices.data}
-                      value={values[name] ?? ""}
-                      className="h-[54px] w-full min-w-0 rounded-[14px] border border-pine bg-white px-4 aria-invalid:border-berry"
+                    <Select
+                      items={options}
+                      disabled={!choices.data || save.isPending}
+                      value={
+                        type === "regions" && values[name] === "kyiv"
+                          ? null
+                          : values[name] || null
+                      }
+                      onValueChange={(value) => {
+                        const next = value ?? "";
+                        const changed =
+                          type === "regions" && next !== (values.region ?? "");
+                        setValue(name, next, { shouldDirty: true });
+                        if (changed) {
+                          setValue("city", "", { shouldDirty: true });
+                          setValue("branchNumber", "", { shouldDirty: true });
+                          setSelectedBranch(undefined);
+                          clearErrors(["city", "branchNumber"]);
+                        }
+                        clearErrors(name);
+                        setNotice("");
+                      }}
                     >
-                      <option value="">
-                        {choices.isPending
-                          ? "Завантажуємо…"
-                          : type === "regions"
-                            ? "Оберіть область"
-                            : "Оберіть категорію"}
-                      </option>
-                      {choices.data?.[type].map(({ value, label }) => (
-                        <option key={value} value={value}>
-                          {label}
-                        </option>
-                      ))}
-                    </select>
+                      <SelectTrigger {...props}>
+                        <SelectValue
+                          placeholder={
+                            choices.isPending
+                              ? "Завантажуємо…"
+                              : type === "regions"
+                                ? "Оберіть область"
+                                : "Оберіть категорію"
+                          }
+                        />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value={null}>
+                          {type === "regions" ? "Без області" : "Без категорії"}
+                        </SelectItem>
+                        {options?.map(({ value, label }) => (
+                          <SelectItem key={value} value={value}>
+                            {label}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
                   ) : type === "textarea" ? (
                     <textarea
                       {...props}
+                      {...register(name)}
                       rows={4}
                       maxLength={1000}
                       className="w-full resize-y rounded-[14px] border border-pine p-4 aria-invalid:border-berry"
                     />
+                  ) : name === "city" || name === "branchNumber" ? (
+                    <div className="relative">
+                      <Input
+                        {...props}
+                        {...register(name, {
+                          onChange: () => {
+                            setSelectedBranch(undefined);
+                            setOpenField(name);
+                          },
+                        })}
+                        type="text"
+                        autoComplete="new-password"
+                        inputMode={
+                          name === "branchNumber" ? "numeric" : undefined
+                        }
+                        maxLength={name === "branchNumber" ? 8 : 100}
+                        placeholder={
+                          name === "branchNumber"
+                            ? "Наприклад, 12"
+                            : "Почніть вводити місто"
+                        }
+                        pattern={
+                          name === "branchNumber" ? "[1-9][0-9]*" : undefined
+                        }
+                        onFocus={() => setOpenField(name)}
+                        onBlur={() => setOpenField(null)}
+                        onKeyDown={(event) => {
+                          if (event.key === "Escape") setOpenField(null);
+                        }}
+                      />
+                      {name === "city" ? (
+                        <SuggestionDropdown
+                          open={
+                            openField === "city" &&
+                            (cityText.length >= 2 ||
+                              (Boolean(values.region) &&
+                                citySuggestions.length > 0))
+                          }
+                          isFetching={
+                            citySuggestions.length === 0 &&
+                            cityResults.isFetching
+                          }
+                          isError={
+                            citySuggestions.length === 0 && cityResults.isError
+                          }
+                          items={citySuggestions.map((item) => ({
+                            key: item.key,
+                            label: item.city,
+                            description: item.region || undefined,
+                          }))}
+                          onSelect={(key) => {
+                            const picked = citySuggestions.find(
+                              (item) => item.key === key,
+                            );
+                            if (!picked) return;
+                            const changed =
+                              normalizeCity(picked.city) !==
+                              normalizeCity(cityText);
+                            setValue("city", picked.city, {
+                              shouldDirty: true,
+                            });
+                            if (!values.region) {
+                              const nextRegion =
+                                picked.regionValue ||
+                                findRegionValue(picked.region);
+                              if (nextRegion) {
+                                setValue("region", nextRegion, {
+                                  shouldDirty: true,
+                                });
+                              }
+                            }
+                            if (changed) {
+                              setValue("branchNumber", "", {
+                                shouldDirty: true,
+                              });
+                              setSelectedBranch(undefined);
+                            }
+                            clearErrors(["city", "branchNumber"]);
+                            setOpenField(null);
+                            setNotice("");
+                          }}
+                        />
+                      ) : (
+                        <SuggestionDropdown
+                          open={
+                            openField === "branchNumber" &&
+                            branchQuery.length >= 2
+                          }
+                          isFetching={branchResults.isFetching}
+                          isError={branchResults.isError}
+                          items={branchSuggestions.map((item) => ({
+                            key: item.id,
+                            label: item.label,
+                            description: cityText ? undefined : item.city,
+                          }))}
+                          onSelect={(key) => {
+                            const picked = branchSuggestions.find(
+                              (item) => item.id === key,
+                            );
+                            if (!picked) return;
+                            setValue("city", picked.city, {
+                              shouldDirty: true,
+                            });
+                            if (!values.region) {
+                              const nextRegion = findRegionValue(picked.region);
+                              if (nextRegion) {
+                                setValue("region", nextRegion, {
+                                  shouldDirty: true,
+                                });
+                              }
+                            }
+                            setValue("branchNumber", picked.number, {
+                              shouldDirty: true,
+                            });
+                            setSelectedBranch(picked);
+                            clearErrors(["city", "branchNumber"]);
+                            setOpenField(null);
+                            setNotice("");
+                          }}
+                        />
+                      )}
+                      {name === "branchNumber" && activeBranchLabel && (
+                        <p className="mt-1.5 font-normal text-caption text-pine/70">
+                          {activeBranchLabel}
+                        </p>
+                      )}
+                    </div>
                   ) : (
                     <Input
                       {...props}
+                      {...register(name)}
                       type={type}
                       readOnly={name === "email"}
-                      maxLength={
-                        name === "novaPostBranchName"
-                          ? 500
-                          : name === "city"
-                            ? 100
-                            : type === "text"
-                              ? 50
-                              : undefined
+                      minLength={
+                        name === "firstName" || name === "lastName"
+                          ? 2
+                          : undefined
                       }
-                      placeholder={
-                        name === "novaPostBranchName"
-                          ? "Львів, відділення №12"
-                          : type === "tel"
-                            ? "+380671234567"
-                            : undefined
-                      }
+                      maxLength={type === "text" ? 50 : undefined}
+                      placeholder={type === "tel" ? "+380671234567" : undefined}
                       pattern={
                         type === "tel" ? "\\+[1-9][0-9]{7,14}" : undefined
                       }
@@ -307,10 +627,7 @@ function ProfileForm({ user }: { user: Profile }) {
             Телефон і дані доставки не відображатимуться в публічній картці.
           </div>
           <div className="mt-10 flex flex-wrap gap-4">
-            <Button
-              disabled={save.isPending || (!isDirty && avatar === undefined)}
-              type="submit"
-            >
+            <Button disabled={save.isPending || !hasChanges} type="submit">
               {save.isPending ? "Зберігаємо…" : "Зберегти зміни"}
             </Button>
             <Button
@@ -318,6 +635,7 @@ function ProfileForm({ user }: { user: Profile }) {
               variant="outline"
               onClick={() => {
                 reset(formValues(user));
+                setSelectedBranch(undefined);
                 setAvatar(undefined);
                 setNotice("");
               }}
@@ -326,12 +644,12 @@ function ProfileForm({ user }: { user: Profile }) {
             </Button>
           </div>
           <div className="mt-6 flex flex-wrap gap-6 font-semibold underline underline-offset-4">
-            <Link href={user.isComplete ? routes.myDreams : routes.dreams}>
-              {user.isComplete ? "Мої мрії" : "Заповнити пізніше"}
-            </Link>
-            {user.isComplete && (
-              <Link href={routes.verifyIdentity}>Підтвердити особу</Link>
+            {user.canSubmitWish && !hasChanges && (
+              <Link href={routes.submitDream}>Подати мрію →</Link>
             )}
+            <Link href={user.canSubmitWish ? routes.myDreams : routes.catalog}>
+              {user.canSubmitWish ? "Мої мрії" : "Заповнити пізніше"}
+            </Link>
           </div>
         </fieldset>
         <output className="mt-4 block text-label">{notice}</output>

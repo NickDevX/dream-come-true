@@ -23,6 +23,8 @@ type DreamBase = {
 };
 type Fundraising = {
   goal: string;
+  last_synced_at: string | null;
+  completed_at: string | null;
   remaining_amount: string;
   is_completed: boolean;
   is_closed: boolean;

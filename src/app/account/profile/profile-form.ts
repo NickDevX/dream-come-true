@@ -48,7 +48,9 @@ export function formValues(profile: Profile): Values {
     fields.map(([key]) => [
       key,
       key === "branchNumber"
-        ? (profile.novaPostBranchName?.match(/^№\s*(\d+)/)?.[1] ?? "")
+        ? (profile.novaPostBranchName?.match(
+            /№\s*([0-9A-Za-zА-Яа-яІіЇїЄєҐґ/-]+)/,
+          )?.[1] ?? "")
         : String(profile[key] ?? ""),
     ]),
   ) as Values;

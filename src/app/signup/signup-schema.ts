@@ -1,6 +1,7 @@
 import * as z from "zod";
 
-const passwordRegex = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z0-9\s]).+$/;
+export const passwordRegex =
+  /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[!"#$%&'()*+,\-./:;<=>?@[\\\]^_`{|}~]).+$/;
 export const signupSchema = z
   .object({
     name: z
@@ -9,8 +10,12 @@ export const signupSchema = z
       .min(2, "Введіть ім’я.")
       .max(50, "Занадто довге ім'я.")
       .regex(
-        /^[a-zA-Zа-яА-ЯіІїЇєЄґҐ'’ʼ\s-]+$/,
-        "Ім'я може містити лише літери, пробіли, дефіс та апостроф",
+        /^[\p{L}\s'’ʼ-]+$/u,
+        "Ім’я може містити лише літери, пробіли, дефіс та апостроф.",
+      )
+      .refine(
+        (val) => (val.match(/\p{L}/gu)?.length ?? 0) >= 2,
+        "Ім’я має містити щонайменше 2 літери.",
       ),
     email: z
       .string()

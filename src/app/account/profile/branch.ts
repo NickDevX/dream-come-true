@@ -21,7 +21,7 @@ export function normalizeCity(city: string) {
 }
 
 export function searchBranches(search: string, signal?: AbortSignal) {
-  const query = encodeURIComponent(search.trim());
+  const query = encodeURIComponent(search.trim().slice(0, 100));
   return apiClient<Branch[]>(`${apiRoutes.branches}?search=${query}`, {
     signal,
   });

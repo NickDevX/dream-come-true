@@ -38,6 +38,17 @@ function useButtonWidth() {
   };
 }
 
+function getGoogleErrorDetail(
+  data: Record<string, unknown>,
+): string | undefined {
+  const credential = data.credential;
+  if (typeof credential === "string") return credential;
+  if (Array.isArray(credential) && typeof credential[0] === "string") {
+    return credential[0];
+  }
+  return typeof data.detail === "string" ? data.detail : undefined;
+}
+
 export function GoogleSignIn() {
   const session = useSession();
   const router = useRouter();
@@ -83,11 +94,26 @@ export function GoogleSignIn() {
 
   const error = auth.error ?? challenge.error;
   let message = "Не вдалося увійти через Google.";
-  if (error instanceof ApiError && error.status === 403) {
-    message =
-      error.data.detail === "User account is inactive."
-        ? "Акаунт неактивний. Перевірте лист для підтвердження пошти."
-        : "Сервер відхилив вхід (403). Перевірте, чи дозволені файли cookie для цього сайту.";
+  if (error instanceof ApiError) {
+    const raw = getGoogleErrorDetail(error.data);
+    if (error.status === 503) {
+      message =
+        "Вхід через Google тимчасово недоступний. Спробуйте пізніше або увійдіть через пошту.";
+    } else if (raw === "User account is inactive.") {
+      message = "Акаунт неактивний. Перевірте лист для підтвердження пошти.";
+    } else if (raw === "Use your existing sign-in method first.") {
+      message =
+        "Ця пошта вже зареєстрована. Увійдіть за допомогою пошти й пароля.";
+    } else if (raw === "Additional email verification is required.") {
+      message = "Для цієї пошти зареєструйтеся або увійдіть через email.";
+    } else if (raw === "Invalid Google login session.") {
+      message = "Сесія входу через Google застаріла. Спробуйте ще раз.";
+    } else if (raw === "Invalid Google account name.") {
+      message = "Некоректне ім’я в профілі Google. Спробуйте вхід через пошту.";
+    } else if (error.status === 403) {
+      message =
+        "Сервер відхилив вхід (403). Перевірте, чи дозволені файли cookie для цього сайту.";
+    }
   } else if (error instanceof TypeError) {
     message = "Не вдалося з’єднатися із сервером. Перевірте підключення.";
   }

@@ -37,6 +37,30 @@ import {
   type Values,
 } from "./profile-form";
 
+const PROFILE_ERROR_MESSAGES: Record<string, string> = {
+  "Enter a valid phone number in international format.":
+    "Введіть коректний номер у міжнародному форматі, наприклад +380671234567.",
+  "Birth date cannot be in the future.":
+    "Дата народження не може бути в майбутньому.",
+  "Name must contain at least one letter.":
+    "Поле має містити щонайменше одну літеру.",
+  "Name may contain only letters, spaces, hyphens and apostrophes.":
+    "Дозволені лише літери, пробіли, дефіс та апостроф.",
+  "Image size must not exceed 5 MB.":
+    "Розмір зображення не має перевищувати 5 МБ.",
+};
+
+function translateProfileError(value: unknown): string {
+  if (Array.isArray(value)) {
+    return value
+      .map((item) => translateProfileError(item))
+      .filter(Boolean)
+      .join(" ");
+  }
+  const message = String(value);
+  return PROFILE_ERROR_MESSAGES[message] ?? message;
+}
+
 export default function ProfilePage() {
   const { data } = useProfile();
   return data ? <ProfileForm key={data.id} user={data} /> : null;
@@ -76,7 +100,7 @@ function ProfileForm({ user }: { user: Profile }) {
   const branchText = values.branchNumber?.trim() ?? "";
   const cityQuery = useDebouncedValue(cityText);
   const branchQuery = useDebouncedValue(
-    [cityText, branchText].filter(Boolean).join(" "),
+    [cityText, branchText].filter(Boolean).join(" ").slice(0, 100),
   );
   const cityResults = useQuery({
     queryKey: ["city-suggestions", cityQuery],
@@ -99,7 +123,16 @@ function ProfileForm({ user }: { user: Profile }) {
   const matchesSelectedRegion = (region?: string) => {
     if (!selectedRegionLabel) return true;
     if (!region) return false;
-    return normalizeCity(region) === normalizeCity(selectedRegionLabel);
+    const normalizedRegion = normalizeCity(region);
+    if (
+      values.region === "kyiv_region" &&
+      (normalizedRegion === "київ" ||
+        normalizedRegion === "м київ" ||
+        normalizedRegion === "київська область")
+    ) {
+      return true;
+    }
+    return normalizedRegion === normalizeCity(selectedRegionLabel);
   };
   const findRegionValue = (regionLabel?: string) => {
     if (!regionLabel) return "";
@@ -228,7 +261,8 @@ function ProfileForm({ user }: { user: Profile }) {
       if (error instanceof ApiError) {
         for (const [key] of fields) {
           const message = error.data[key];
-          if (message) setError(key, { message: String(message) });
+          if (message)
+            setError(key, { message: translateProfileError(message) });
         }
         if (error.data.novaPostBranchId || error.data.novaPostCityId) {
           setError("branchNumber", {
@@ -244,7 +278,7 @@ function ProfileForm({ user }: { user: Profile }) {
           return;
         }
         if (error.data.avatar) {
-          setNotice(String(error.data.avatar));
+          setNotice(translateProfileError(error.data.avatar));
           return;
         }
       }

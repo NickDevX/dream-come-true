@@ -2,6 +2,7 @@
 import { useMutation } from "@tanstack/react-query";
 import Link from "next/link";
 import { useForm } from "react-hook-form";
+import { passwordRegex } from "@/app/signup/signup-schema";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { PasswordInput } from "@/components/ui/password-input";
@@ -124,11 +125,28 @@ export default function PasswordRecovery({
                   required
                   id="password"
                   placeholder="••••••••••"
+                  aria-invalid={!!errors.password}
                   autoComplete="new-password"
                   minLength={8}
                   maxLength={128}
-                  {...register("password")}
+                  {...register("password", {
+                    minLength: { value: 8, message: "Мінімум 8 символів." },
+                    maxLength: {
+                      value: 128,
+                      message: "Максимум 128 символів.",
+                    },
+                    pattern: {
+                      value: passwordRegex,
+                      message:
+                        "Додайте велику й малу латинські літери, цифру та спецсимвол.",
+                    },
+                  })}
                 />
+                {errors.password && (
+                  <p role="alert" className="font-medium text-berry text-sm">
+                    {errors.password.message}
+                  </p>
+                )}
                 <label className="mt-2" htmlFor="confirmPassword">
                   Повторіть пароль
                 </label>

@@ -187,8 +187,20 @@ export function DreamCard({ dream }: { dream: Dream }) {
     </article>
   );
 }
-const filterKeys = ["search", "min_price", "max_price", "category"] as const;
+const filterKeys = [
+  "search",
+  "min_price",
+  "max_price",
+  "category",
+  "fulfillment_method",
+] as const;
 type FilterValues = Record<(typeof filterKeys)[number], string>;
+
+const filterMethods = [
+  ["", "Усі"],
+  ["delivery", "Подарунок"],
+  ["monobank", "Банка mono"],
+] as const;
 
 function readFilters(params: URLSearchParams): FilterValues {
   return {
@@ -196,6 +208,7 @@ function readFilters(params: URLSearchParams): FilterValues {
     min_price: params.get("min_price") ?? "",
     max_price: params.get("max_price") ?? "",
     category: params.get("category") ?? "",
+    fulfillment_method: params.get("fulfillment_method") ?? "",
   };
 }
 
@@ -233,6 +246,7 @@ export function CatalogDreamGrid() {
   const [minPrice, setMinPrice] = useState(urlFilters.min_price);
   const [maxPrice, setMaxPrice] = useState(urlFilters.max_price);
   const [category, setCategory] = useState(urlFilters.category);
+  const [method, setMethod] = useState(urlFilters.fulfillment_method);
 
   const lastPushedRef = useRef(filters);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -265,6 +279,7 @@ export function CatalogDreamGrid() {
     setMinPrice(next.min_price);
     setMaxPrice(next.max_price);
     setCategory(next.category);
+    setMethod(next.fulfillment_method);
   }, [clearTimer, filters]);
 
   useEffect(() => {
@@ -274,6 +289,7 @@ export function CatalogDreamGrid() {
       min_price: minPrice,
       max_price: maxPrice,
       category,
+      fulfillment_method: method,
     };
     const nextQs = buildFilterQuery(next);
     if (nextQs === filters) return;
@@ -292,6 +308,7 @@ export function CatalogDreamGrid() {
     minPrice,
     maxPrice,
     category,
+    method,
     filters,
     pathname,
     router,
@@ -303,7 +320,8 @@ export function CatalogDreamGrid() {
       search.trim() ||
       minPrice.trim() ||
       maxPrice.trim() ||
-      category.trim(),
+      category.trim() ||
+      method.trim(),
   );
 
   const resetAll = () => {
@@ -312,7 +330,14 @@ export function CatalogDreamGrid() {
     setMinPrice("");
     setMaxPrice("");
     setCategory("");
-    applyFilters({ search: "", min_price: "", max_price: "", category: "" });
+    setMethod("");
+    applyFilters({
+      search: "",
+      min_price: "",
+      max_price: "",
+      category: "",
+      fulfillment_method: "",
+    });
   };
 
   const query = useDreamPages<Dream>(
@@ -329,6 +354,7 @@ export function CatalogDreamGrid() {
             min_price: minPrice,
             max_price: maxPrice,
             category,
+            fulfillment_method: method,
           });
         }}
         onReset={(event) => {
@@ -411,6 +437,40 @@ export function CatalogDreamGrid() {
                     min_price: minPrice,
                     max_price: maxPrice,
                     category: value,
+                    fulfillment_method: method,
+                  });
+                }}
+                className={cn(
+                  "h-[46px] cursor-pointer rounded-full px-7 font-bold text-label transition-colors",
+                  active
+                    ? "bg-pine text-white"
+                    : "bg-ivory text-pine hover:bg-[#e5e8dc]",
+                )}
+              >
+                {label}
+              </button>
+            );
+          })}
+        </div>
+        <div className="mt-4 flex flex-wrap items-center gap-2.5">
+          <span className="mr-4 font-bold text-label text-pine">
+            Спосіб допомоги
+          </span>
+          {filterMethods.map(([value, label]) => {
+            const active = method === value;
+            return (
+              <button
+                key={value || "all"}
+                type="button"
+                aria-pressed={active}
+                onClick={() => {
+                  setMethod(value);
+                  applyFilters({
+                    search,
+                    min_price: minPrice,
+                    max_price: maxPrice,
+                    category,
+                    fulfillment_method: value,
                   });
                 }}
                 className={cn(

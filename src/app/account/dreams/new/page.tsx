@@ -54,7 +54,7 @@ function Submission() {
       </div>
     );
   if (!profile) return <output>Перевіряємо профіль…</output>;
-  if (!profile.canSubmitWish) {
+  if (!profile.canSubmitWish && id === null) {
     const { missing } = profileProgress(
       formValues(profile),
       profile.novaPostBranchId,

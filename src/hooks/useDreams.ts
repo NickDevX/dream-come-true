@@ -2,6 +2,7 @@
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { apiClient } from "@/lib/apiClient";
 import type {
+  CancellationRequest,
   Detail,
   Dream,
   EditableDream,
@@ -32,11 +33,9 @@ export function useDream<T extends Detail | EditableDream>(
   });
 }
 
-export function useDreamPages<T extends Dream | MyDream | Reservation>(
-  path: string,
-  enabled = true,
-  ids?: string[],
-) {
+export function useDreamPages<
+  T extends Dream | MyDream | Reservation | CancellationRequest,
+>(path: string, enabled = true, ids?: string[]) {
   const { generation, session } = useAuthStore();
 
   return useInfiniteQuery({

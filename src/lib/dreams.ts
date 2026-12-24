@@ -36,7 +36,28 @@ export type ReservationDelivery = {
   nova_post_branch_id: number | null;
   nova_post_branch_name: string;
 };
-export type Page<T> = { results: T[]; next: string | null; count: number };
+export const cancellationRequestStatuses = {
+  pending: "Очікує розгляду",
+  approved: "Схвалено",
+  rejected: "Відхилено",
+  resolved: "Закрито без розгляду",
+};
+export type CancellationRequest = {
+  id: number;
+  dream_id: number;
+  dream_title: string;
+  reason: string;
+  status: keyof typeof cancellationRequestStatuses;
+  admin_comment: string;
+  created_at: string;
+  reviewed_at: string | null;
+};
+export type Page<T> = {
+  results: T[];
+  next: string | null;
+  previous?: string | null;
+  count: number;
+};
 type DreamBase = {
   id: number;
   title: string;
@@ -58,7 +79,9 @@ type Fundraising = {
 } | null;
 export type MyDream = DreamBase & {
   fundraising: Fundraising;
-  reserved_until: string | null;
+  created_at: string;
+  updated_at: string;
+  published_at: string | null;
   fulfilled_at: string | null;
 };
 export type EditableDream = DreamBase & {
@@ -67,6 +90,8 @@ export type EditableDream = DreamBase & {
   recipient_category: keyof typeof categories | "";
   product_url: string;
   monobank_url: string;
+  created_at?: string;
+  updated_at?: string;
 };
 export type Dream = Omit<EditableDream, "product_url" | "monobank_url"> & {
   fundraising: Fundraising;
@@ -74,7 +99,9 @@ export type Dream = Omit<EditableDream, "product_url" | "monobank_url"> & {
   is_saved: boolean;
 };
 export type Detail = Dream &
-  Pick<EditableDream, "product_url" | "monobank_url">;
+  Pick<EditableDream, "product_url" | "monobank_url"> & {
+    published_at: string | null;
+  };
 export function person(d: Dream) {
   return [
     d.recipient_name,
@@ -102,6 +129,20 @@ export function reserveDream(id: number) {
   return apiClient<Reservation>(apiRoutes.dream(id, "reserve"), {
     method: "POST",
   });
+}
+export function fulfillDream(id: number) {
+  return apiClient<MyDream>(apiRoutes.dream(id, "fulfill"), {
+    method: "POST",
+  });
+}
+export function requestDreamCancellation(id: number, reason: string) {
+  return apiClient<CancellationRequest>(
+    apiRoutes.dream(id, "request-cancellation"),
+    {
+      method: "POST",
+      body: JSON.stringify({ reason }),
+    },
+  );
 }
 export function reservationError(error: unknown) {
   if (error instanceof ApiError) {

@@ -5,7 +5,7 @@ import { routes } from "@/lib/routes";
 
 export default function WaitingDreams() {
   return (
-    <section id="dreams" className="bg-white py-[80px]">
+    <section id="dreams" className="section-y bg-white">
       <div className="page-container">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <h2 className="tracking-[-0.04em] sm:text-h1">Мрії, що чекають</h2>

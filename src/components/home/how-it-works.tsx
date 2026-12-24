@@ -22,14 +22,14 @@ const steps = [
 
 export default function HowItWorks() {
   return (
-    <section id="how-it-works" className="py-[80px]">
+    <section id="how-it-works" className="section-y">
       <div className="page-container">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <h2 className="tracking-[-0.04em] sm:text-h1">Як це працює</h2>
           <Button
             variant="outline"
             nativeButton={false}
-            render={<Link href={routes.faq}> Докладніше →</Link>}
+            render={<Link href={routes.howItWorks}>Докладніше →</Link>}
           />
         </div>
         <ol className="mt-11 grid gap-4 md:grid-cols-3">

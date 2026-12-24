@@ -9,8 +9,10 @@ export const routes = {
   home: "/",
   profile: "/account/profile",
   dreams: "/#dreams",
-  howItWorks: "/#how-it-works",
-  faq: "/#faq",
+  howItWorks: "/how-it-works",
+  faq: "/faq",
+  terms: "/terms",
+  privacy: "/privacy",
   saved: "/account/saved",
   myDreams,
   editDream: (id: number) => `${submitDream}?id=${id}`,
@@ -28,8 +30,21 @@ export const apiRoutes = {
   dreams: "/dreams/",
   myDreams: "/dreams/my/",
   savedDreams: "/dreams/saved/",
-  dream: (id: number, action?: "publish" | "save" | "edit") =>
-    `/dreams/${id}/${action ? `${action}/` : ""}`,
+  dream: (
+    id: number,
+    action?:
+      | "publish"
+      | "save"
+      | "edit"
+      | "reserve"
+      | "fulfill"
+      | "request-cancellation",
+  ) => `/dreams/${id}/${action ? `${action}/` : ""}`,
+  reservations: "/reservations/",
+  reservation: (id: number, action?: "delivery" | "cancel") =>
+    `/reservations/${id}/${action ? `${action}/` : ""}`,
+  cancellationRequests: "/cancellation-requests/",
+  cancellationRequest: (id: number) => `/cancellation-requests/${id}/`,
   csrf: "/auth/csrf/",
   branches: "/delivery/branches/",
   profileChoices: "/auth/profile/choices/",

@@ -10,6 +10,14 @@
   --color-honey: #d9a05b;
   --color-ivory: #f3f4ec;
   --color-white: #ffffff;
+
+  /* Golden-ratio spacing scale (base 16-24-32, then ~1.618x per step) */
+  --spacing-space-xs: 1rem; /* 16px */
+  --spacing-space-sm: 1.5rem; /* 24px */
+  --spacing-space-md: 2rem; /* 32px */
+  --spacing-space-lg: 3.25rem; /* 52px (32 * 1.618) */
+  --spacing-space-xl: 5.25rem; /* 84px (52 * 1.618) */
+  --spacing-space-2xl: 8.5rem; /* 136px (84 * 1.618) */
 }
 
 @theme inline {
@@ -167,6 +175,14 @@
 
 @utility page-container {
   @apply mx-auto w-full max-w-[1440px] px-4 sm:px-8 xl:px-20;
+}
+
+@utility section-y {
+  @apply py-[60px] sm:py-[80px];
+}
+
+@utility card-pad {
+  @apply p-space-sm sm:p-space-md;
 }
 
 @utility text-body {

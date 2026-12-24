@@ -1,21 +1,23 @@
 import { Button as ButtonPrimitive } from "@base-ui/react/button";
 import { cva, type VariantProps } from "class-variance-authority";
-import { cn } from "cn";
+import { cn } from "@/lib/utils";
 
 const buttonVariants = cva(
-  "group/button inline-flex shrink-0 select-none items-center justify-center whitespace-nowrap rounded-full border border-transparent bg-clip-padding font-semibold text-base outline-none transition-all focus-visible:ring-3 focus-visible:ring-honey active:not-aria-[haspopup]:translate-y-px disabled:pointer-events-none disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40 [&_svg:not([class*='size-'])]:size-4 [&_svg]:pointer-events-none [&_svg]:shrink-0",
+  "group/button inline-flex shrink-0 cursor-pointer select-none items-center justify-center whitespace-nowrap rounded-full border bg-clip-padding font-semibold text-base outline-none transition-colors focus-visible:ring-3 focus-visible:ring-honey disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40 [&_svg:not([class*='size-'])]:size-4 [&_svg]:pointer-events-none [&_svg]:shrink-0",
   {
     variants: {
       variant: {
-        default: "bg-berry font-bold text-white hover:bg-pine",
+        default:
+          "border-transparent bg-berry font-bold text-white hover:bg-pine",
         outline:
           "border-pine bg-white font-bold text-pine hover:bg-pine hover:text-white",
-        secondary: "bg-pine font-bold text-white hover:bg-berry",
+        secondary:
+          "border-transparent bg-pine font-bold text-white hover:bg-berry",
         destructive:
-          "bg-destructive/10 font-bold text-destructive hover:bg-destructive/20 focus-visible:border-destructive/40 focus-visible:ring-destructive/20 dark:bg-destructive/20 dark:focus-visible:ring-destructive/40 dark:hover:bg-destructive/30",
+          "border-transparent bg-destructive/10 font-bold text-destructive hover:bg-destructive/20 focus-visible:border-destructive/40 focus-visible:ring-destructive/20 dark:bg-destructive/20 dark:focus-visible:ring-destructive/40 dark:hover:bg-destructive/30",
         ghost:
-          "font-bold hover:bg-muted hover:text-foreground aria-expanded:bg-muted aria-expanded:text-foreground dark:hover:bg-muted/50",
-        link: "font-bold text-primary underline-offset-4 hover:underline",
+          "border-transparent font-bold hover:bg-muted hover:text-foreground aria-expanded:bg-muted aria-expanded:text-foreground dark:hover:bg-muted/50",
+        link: "border-transparent font-bold text-primary underline-offset-4 hover:underline",
       },
       size: {
         default: "h-[54px] min-w-[158px] gap-2 px-[45px] py-[15px]",

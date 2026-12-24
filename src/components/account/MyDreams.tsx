@@ -31,7 +31,7 @@ export function MyDreams() {
           + Додати мрію
         </Link>
       </div>
-      <p className="my-6">
+      <p className="my-space-sm">
         Можна опублікувати до трьох нових мрій на місяць. Чернетки й редагування
         не враховуються.
       </p>
@@ -51,11 +51,11 @@ export function MyDreams() {
           опублікувати її.
         </p>
       )}
-      <ul className="my-6 space-y-4">
+      <ul className="my-space-sm space-y-space-xs">
         {items?.map((d) => (
           <li
             key={d.id}
-            className="grid items-center gap-4 rounded-3xl bg-white p-5 sm:grid-cols-[130px_minmax(0,1fr)] xl:grid-cols-[130px_minmax(0,1fr)_auto]"
+            className="grid items-start gap-space-xs rounded-3xl bg-white p-space-sm sm:grid-cols-[130px_minmax(0,1fr)]"
           >
             <DreamPhoto src={d.image} className="h-28 w-32 rounded-2xl" />
             <div className="min-w-0 break-words">
@@ -91,9 +91,15 @@ export function MyDreams() {
                   : statuses[d.status]}
               </span>
             </div>
-            <div className="flex flex-wrap items-center gap-2 sm:col-span-2 xl:col-span-1 xl:flex-col">
+            <div className="mt-space-xs flex flex-wrap items-center gap-space-xs sm:col-span-2">
               {d.status === "published" && (
-                <Link className="underline" href={routes.dream(d.id)}>
+                <Link
+                  className={buttonVariants({
+                    variant: "secondary",
+                    className: "h-11 min-w-0 px-5 py-2",
+                  })}
+                  href={routes.dream(d.id)}
+                >
                   Переглянути
                 </Link>
               )}
@@ -102,14 +108,15 @@ export function MyDreams() {
                   <Link
                     className={buttonVariants({
                       variant: "outline",
-                      className: "px-5",
+                      className: "h-11 min-w-0 px-5 py-2",
                     })}
                     href={routes.editDream(d.id)}
                   >
                     {d.status === "draft" ? "Продовжити" : "Редагувати"}
                   </Link>
                   <Button
-                    variant="link"
+                    variant="default"
+                    className=""
                     disabled={remove.isPending}
                     onClick={() => {
                       if (

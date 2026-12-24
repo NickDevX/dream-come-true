@@ -6,6 +6,13 @@ import { DocumentLink } from "@/app/signup/document-link";
 import { DreamPhoto } from "@/components/dreams/DreamCard";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import type { Profile } from "@/hooks/useProfile";
 import { apiClient } from "@/lib/apiClient";
 import {
@@ -49,6 +56,10 @@ export function DreamForm({
   });
   const mono = method === "monobank";
   const link = mono ? "monobank_url" : "product_url";
+  const categoryItems = Object.entries(categories).map(([value, label]) => ({
+    value,
+    label,
+  }));
   useEffect(() => {
     if (!image) {
       setPhoto(image === null ? null : (initial?.image ?? null));
@@ -175,20 +186,30 @@ export function DreamForm({
             />
           </label>
           <div className="grid gap-4 sm:grid-cols-[2fr_1fr]">
-            <label className="grid min-w-0 gap-2 text-label">
+            <label
+              htmlFor="dream-category"
+              className="grid min-w-0 gap-2 text-label"
+            >
               Категорія отримувача
-              <select
+              <Select
                 required
-                {...field("recipient_category")}
-                className="min-w-0 rounded-xl border border-pine px-3 py-3"
+                items={categoryItems}
+                value={values.recipient_category || null}
+                onValueChange={(value) =>
+                  setValues({ ...values, recipient_category: value ?? "" })
+                }
               >
-                <option value="">Оберіть категорію</option>
-                {Object.entries(categories).map(([key, label]) => (
-                  <option key={key} value={key}>
-                    {label}
-                  </option>
-                ))}
-              </select>
+                <SelectTrigger id="dream-category">
+                  <SelectValue placeholder="Оберіть категорію" />
+                </SelectTrigger>
+                <SelectContent>
+                  {categoryItems.map(({ value, label }) => (
+                    <SelectItem key={value} value={value}>
+                      {label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </label>
             <label htmlFor="dream-age" className="grid gap-2 text-label">
               Вік отримувача

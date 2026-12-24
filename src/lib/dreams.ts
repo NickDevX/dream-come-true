@@ -12,6 +12,30 @@ export const statuses = {
   reserved: "Зарезервовано",
   fulfilled: "Здійснено",
 };
+export const reservationStatuses = {
+  active: "Активне",
+  completed: "Завершено",
+  cancelled: "Скасовано",
+};
+export type Reservation = {
+  id: number;
+  dream_id: number;
+  dream_title: string;
+  dream_image: string | null;
+  dream_budget: string | null;
+  product_url: string;
+  status: keyof typeof reservationStatuses;
+  created_at: string;
+  completed_at: string | null;
+  cancelled_at: string | null;
+};
+export type ReservationDelivery = {
+  first_name: string;
+  last_name: string;
+  phone: string;
+  nova_post_branch_id: number | null;
+  nova_post_branch_name: string;
+};
 export type Page<T> = { results: T[]; next: string | null; count: number };
 type DreamBase = {
   id: number;
@@ -73,6 +97,24 @@ export async function writeDream(id: number | undefined, body: FormData) {
     method: id ? "PATCH" : "POST",
     body,
   });
+}
+export function reserveDream(id: number) {
+  return apiClient<Reservation>(apiRoutes.dream(id, "reserve"), {
+    method: "POST",
+  });
+}
+export function reservationError(error: unknown) {
+  if (error instanceof ApiError) {
+    if (error.status === 404)
+      return "Резервування не знайдено або воно більше недоступне.";
+    if (error.status === 400 || error.status === 403) {
+      const messages = Object.values(error.data)
+        .flat()
+        .filter((v) => typeof v === "string");
+      if (messages.length) return messages.join(" ");
+    }
+  }
+  return "Не вдалося виконати запит. Спробуйте ще раз.";
 }
 export function dreamError(error: unknown) {
   if (error instanceof ApiError) {

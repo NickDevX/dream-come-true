@@ -1,7 +1,14 @@
 "use client";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { apiClient } from "@/lib/apiClient";
-import type { Detail, Dream, EditableDream, MyDream, Page } from "@/lib/dreams";
+import type {
+  Detail,
+  Dream,
+  EditableDream,
+  MyDream,
+  Page,
+  Reservation,
+} from "@/lib/dreams";
 import { useAuthStore } from "@/lib/useAuthStore";
 
 const fundingRefreshMs = 60_000;
@@ -25,7 +32,7 @@ export function useDream<T extends Detail | EditableDream>(
   });
 }
 
-export function useDreamPages<T extends Dream | MyDream>(
+export function useDreamPages<T extends Dream | MyDream | Reservation>(
   path: string,
   enabled = true,
   ids?: string[],
@@ -55,7 +62,9 @@ export function useDreamPages<T extends Dream | MyDream>(
 
     refetchInterval: ({ state: { data } }) =>
       data?.pages.some((page) =>
-        page.results.some((dream) => dream.fundraising?.is_active),
+        page.results.some(
+          (dream) => "fundraising" in dream && dream.fundraising?.is_active,
+        ),
       )
         ? fundingRefreshMs
         : false,

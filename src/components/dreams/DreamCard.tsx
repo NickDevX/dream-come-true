@@ -2,7 +2,8 @@
 import { Gift } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { useDreamPages } from "@/hooks/useDreams";
 import { type Dream, dreamError, money, person } from "@/lib/dreams";
@@ -186,157 +187,248 @@ export function DreamCard({ dream }: { dream: Dream }) {
     </article>
   );
 }
-export function DreamGrid({ featured = false }: { featured?: boolean }) {
-  const [search, setSearch] = useState("");
-  const [minPrice, setMinPrice] = useState("");
-  const [maxPrice, setMaxPrice] = useState("");
-  const [category, setCategory] = useState("");
-  const [applied, setApplied] = useState({
-    search: "",
-    min_price: "",
-    max_price: "",
-    category: "",
-  });
+const filterKeys = ["search", "min_price", "max_price", "category"] as const;
+type FilterValues = Record<(typeof filterKeys)[number], string>;
 
-  const buildParams = (values: typeof applied) => {
-    const params = new URLSearchParams();
-    for (const [key, value] of Object.entries(values)) {
-      if (value.trim()) params.set(key, value.trim());
-    }
-    return params.toString();
+function readFilters(params: URLSearchParams): FilterValues {
+  return {
+    search: params.get("search") ?? "",
+    min_price: params.get("min_price") ?? "",
+    max_price: params.get("max_price") ?? "",
+    category: params.get("category") ?? "",
   };
+}
 
-  const filters = buildParams(applied);
-  const hasFilters = Boolean(filters);
+function buildFilterQuery(values: FilterValues) {
+  const params = new URLSearchParams();
+  for (const key of filterKeys) {
+    const value = values[key].trim();
+    if (value) params.set(key, value);
+  }
+  return params.toString();
+}
+
+export function DreamGrid({ featured = false }: { featured?: boolean }) {
+  const query = useDreamPages<Dream>(
+    featured ? `${apiRoutes.dreams}?quantity=12` : apiRoutes.dreams,
+  );
+  return <DreamResults query={query} featured={featured} />;
+}
+
+function isValidPrice(value: string) {
+  const trimmed = value.trim();
+  if (!trimmed) return true;
+  if (!/^\d+(\.\d{1,2})?$/.test(trimmed)) return false;
+  return Number(trimmed) <= 99999999.99;
+}
+
+export function CatalogDreamGrid() {
+  const router = useRouter();
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
+  const urlFilters = readFilters(searchParams);
+  const filters = buildFilterQuery(urlFilters);
+
+  const [search, setSearch] = useState(urlFilters.search);
+  const [minPrice, setMinPrice] = useState(urlFilters.min_price);
+  const [maxPrice, setMaxPrice] = useState(urlFilters.max_price);
+  const [category, setCategory] = useState(urlFilters.category);
+
+  const lastPushedRef = useRef(filters);
+  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const clearTimer = useCallback(() => {
+    if (timerRef.current) {
+      clearTimeout(timerRef.current);
+      timerRef.current = null;
+    }
+  }, []);
+
+  const applyFilters = useCallback(
+    (next: FilterValues) => {
+      clearTimer();
+      const qs = buildFilterQuery(next);
+      lastPushedRef.current = qs;
+      if (qs !== filters) {
+        router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
+      }
+    },
+    [clearTimer, filters, pathname, router],
+  );
+
+  useEffect(() => {
+    if (filters === lastPushedRef.current) return;
+    clearTimer();
+    lastPushedRef.current = filters;
+    const next = readFilters(new URLSearchParams(filters));
+    setSearch(next.search);
+    setMinPrice(next.min_price);
+    setMaxPrice(next.max_price);
+    setCategory(next.category);
+  }, [clearTimer, filters]);
+
+  useEffect(() => {
+    if (!isValidPrice(minPrice) || !isValidPrice(maxPrice)) return;
+    const next: FilterValues = {
+      search,
+      min_price: minPrice,
+      max_price: maxPrice,
+      category,
+    };
+    const nextQs = buildFilterQuery(next);
+    if (nextQs === filters) return;
+
+    timerRef.current = setTimeout(() => {
+      timerRef.current = null;
+      lastPushedRef.current = nextQs;
+      router.replace(nextQs ? `${pathname}?${nextQs}` : pathname, {
+        scroll: false,
+      });
+    }, 1000);
+
+    return clearTimer;
+  }, [
+    search,
+    minPrice,
+    maxPrice,
+    category,
+    filters,
+    pathname,
+    router,
+    clearTimer,
+  ]);
+
+  const hasDraftOrApplied = Boolean(
+    filters ||
+      search.trim() ||
+      minPrice.trim() ||
+      maxPrice.trim() ||
+      category.trim(),
+  );
+
   const resetAll = () => {
+    clearTimer();
     setSearch("");
     setMinPrice("");
     setMaxPrice("");
     setCategory("");
-    setApplied({ search: "", min_price: "", max_price: "", category: "" });
+    applyFilters({ search: "", min_price: "", max_price: "", category: "" });
   };
 
   const query = useDreamPages<Dream>(
-    featured
-      ? `${apiRoutes.dreams}?quantity=12`
-      : filters
-        ? `${apiRoutes.dreams}?${filters}`
-        : apiRoutes.dreams,
+    filters ? `${apiRoutes.dreams}?${filters}` : apiRoutes.dreams,
   );
   return (
     <>
-      {!featured && (
-        <form
-          className="mt-8 rounded-[28px] bg-white p-6 sm:p-7"
-          onSubmit={(event) => {
-            event.preventDefault();
-            setApplied({
-              search,
-              min_price: minPrice,
-              max_price: maxPrice,
-              category,
-            });
-          }}
-          onReset={(event) => {
-            event.preventDefault();
-            resetAll();
-          }}
-        >
-          <div className="flex flex-wrap items-end gap-4">
-            <label className="grid min-w-[220px] flex-1 gap-2 font-bold text-label">
-              Пошук за назвою
-              <input
-                name="search"
-                maxLength={150}
-                value={search}
-                onChange={(event) => setSearch(event.target.value)}
-                placeholder="Наприклад, акварелі"
-                className={cn(
-                  "h-[54px] w-full min-w-0 rounded-[14px] border bg-white px-4 font-normal text-pine outline-none transition-shadow placeholder:text-pine/50 focus:ring-2 focus:ring-honey",
-                  search.trim() ? "border-[#536b62]" : "border-[#c5d0c7]",
-                )}
-              />
-            </label>
-            <label className="grid w-full gap-2 font-bold text-label sm:w-[186px]">
-              Бюджет від, ₴
-              <input
-                name="min_price"
-                type="number"
-                value={minPrice}
-                onChange={(event) => setMinPrice(event.target.value)}
-                placeholder="0"
-                min="0"
-                max="99999999.99"
-                step="0.01"
-                className={cn(
-                  "h-[54px] w-full rounded-[14px] border bg-white px-4 font-normal text-pine outline-none transition-shadow placeholder:text-pine/50 focus:ring-2 focus:ring-honey",
-                  minPrice.trim() ? "border-[#536b62]" : "border-[#c5d0c7]",
-                )}
-              />
-            </label>
-            <label className="grid w-full gap-2 font-bold text-label sm:w-[196px]">
-              Бюджет до, ₴
-              <input
-                name="max_price"
-                type="number"
-                value={maxPrice}
-                onChange={(event) => setMaxPrice(event.target.value)}
-                placeholder="Будь-яка сума"
-                min="0"
-                max="99999999.99"
-                step="0.01"
-                className={cn(
-                  "h-[54px] w-full rounded-[14px] border bg-white px-4 font-normal text-pine outline-none transition-shadow placeholder:text-pine/50 focus:ring-2 focus:ring-honey",
-                  maxPrice.trim() ? "border-[#536b62]" : "border-[#c5d0c7]",
-                )}
-              />
-            </label>
-            <Button type="submit" className="px-7 sm:min-w-[218px]">
-              Показати мрії
-            </Button>
-            <button
-              type="reset"
+      <form
+        className="mt-8 rounded-[28px] bg-white p-6 sm:p-7"
+        onSubmit={(event) => {
+          event.preventDefault();
+          applyFilters({
+            search,
+            min_price: minPrice,
+            max_price: maxPrice,
+            category,
+          });
+        }}
+        onReset={(event) => {
+          event.preventDefault();
+          resetAll();
+        }}
+      >
+        <div className="flex flex-wrap items-end gap-4">
+          <label className="grid min-w-[220px] flex-1 gap-2 font-bold text-label">
+            Пошук за назвою
+            <input
+              name="search"
+              maxLength={150}
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+              placeholder="Наприклад, акварелі"
               className={cn(
-                "h-[54px] px-3 font-bold text-label transition-colors hover:underline",
-                hasFilters ? "text-berry" : "text-[#536b62]",
+                "h-[54px] w-full min-w-0 rounded-[14px] border bg-white px-4 font-normal text-pine outline-none transition-shadow placeholder:text-pine/50 focus:ring-2 focus:ring-honey",
+                search.trim() ? "border-[#536b62]" : "border-[#c5d0c7]",
               )}
-            >
-              Скинути
-            </button>
-          </div>
-          <div className="mt-6 flex flex-wrap items-center gap-2.5">
-            <span className="mr-4 font-bold text-label text-pine">
-              Для кого
-            </span>
-            {filterCategories.map(([value, label]) => {
-              const active = category === value;
-              return (
-                <button
-                  key={value || "all"}
-                  type="button"
-                  aria-pressed={active}
-                  onClick={() => {
-                    setCategory(value);
-                    setApplied((prev) => ({ ...prev, category: value }));
-                  }}
-                  className={cn(
-                    "h-[46px] rounded-full px-7 font-bold text-label transition-colors",
-                    active
-                      ? "bg-pine text-white"
-                      : "bg-ivory text-pine hover:bg-[#e5e8dc]",
-                  )}
-                >
-                  {label}
-                </button>
-              );
-            })}
-          </div>
-        </form>
-      )}
+            />
+          </label>
+          <label className="grid w-full gap-2 font-bold text-label sm:w-[186px]">
+            Бюджет від, ₴
+            <input
+              name="min_price"
+              type="number"
+              value={minPrice}
+              onChange={(event) => setMinPrice(event.target.value)}
+              placeholder="0"
+              min="0"
+              max="99999999.99"
+              step="0.01"
+              className={cn(
+                "h-[54px] w-full rounded-[14px] border bg-white px-4 font-normal text-pine outline-none transition-shadow placeholder:text-pine/50 focus:ring-2 focus:ring-honey",
+                minPrice.trim() ? "border-[#536b62]" : "border-[#c5d0c7]",
+              )}
+            />
+          </label>
+          <label className="grid w-full gap-2 font-bold text-label sm:w-[196px]">
+            Бюджет до, ₴
+            <input
+              name="max_price"
+              type="number"
+              value={maxPrice}
+              onChange={(event) => setMaxPrice(event.target.value)}
+              placeholder="Будь-яка сума"
+              min="0"
+              max="99999999.99"
+              step="0.01"
+              className={cn(
+                "h-[54px] w-full rounded-[14px] border bg-white px-4 font-normal text-pine outline-none transition-shadow placeholder:text-pine/50 focus:ring-2 focus:ring-honey",
+                maxPrice.trim() ? "border-[#536b62]" : "border-[#c5d0c7]",
+              )}
+            />
+          </label>
+          <button
+            type="reset"
+            className={cn(
+              "h-[54px] cursor-pointer px-3 font-bold text-label transition-colors hover:underline",
+              hasDraftOrApplied ? "text-berry" : "text-[#536b62]",
+            )}
+          >
+            Скинути
+          </button>
+        </div>
+        <div className="mt-6 flex flex-wrap items-center gap-2.5">
+          <span className="mr-4 font-bold text-label text-pine">Для кого</span>
+          {filterCategories.map(([value, label]) => {
+            const active = category === value;
+            return (
+              <button
+                key={value || "all"}
+                type="button"
+                aria-pressed={active}
+                onClick={() => {
+                  setCategory(value);
+                  applyFilters({
+                    search,
+                    min_price: minPrice,
+                    max_price: maxPrice,
+                    category: value,
+                  });
+                }}
+                className={cn(
+                  "h-[46px] cursor-pointer rounded-full px-7 font-bold text-label transition-colors",
+                  active
+                    ? "bg-pine text-white"
+                    : "bg-ivory text-pine hover:bg-[#e5e8dc]",
+                )}
+              >
+                {label}
+              </button>
+            );
+          })}
+        </div>
+      </form>
       <DreamResults
         query={query}
-        featured={featured}
-        filtered={hasFilters}
+        filtered={Boolean(filters)}
         onReset={resetAll}
       />
     </>

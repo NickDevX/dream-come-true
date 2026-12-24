@@ -1,8 +1,9 @@
-import { DreamGrid } from "@/components/dreams/DreamCard";
+import { Suspense } from "react";
+import { CatalogDreamGrid } from "@/components/dreams/DreamCard";
 
 export default function Catalog() {
   return (
-    <main className="bg-ivory py-12 sm:py-16">
+    <main className="section-y bg-ivory">
       <div className="page-container">
         <div className="flex flex-wrap items-baseline justify-between gap-4">
           <h1 className="text-h2 tracking-tight sm:text-h1">
@@ -13,7 +14,11 @@ export default function Catalog() {
           </p>
         </div>
 
-        <DreamGrid />
+        <Suspense
+          fallback={<output className="mt-10 block">Завантажуємо мрії…</output>}
+        >
+          <CatalogDreamGrid />
+        </Suspense>
       </div>
     </main>
   );

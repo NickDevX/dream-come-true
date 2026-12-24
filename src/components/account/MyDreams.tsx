@@ -155,7 +155,7 @@ export function MyDreams() {
                   </Link>
                   <Button
                     variant="default"
-                    className="h-11 min-w-0 px-5 py-2"
+                    className=""
                     disabled={remove.isPending}
                     onClick={() => {
                       if (
